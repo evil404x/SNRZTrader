@@ -1,12 +1,12 @@
 import Foundation
 
 struct Candle: Identifiable, Equatable {
-    let id = UUID()
+    var id: Int64 { time }
     let time: Int64
     let open: Double
-    let high: Double
-    let low: Double
-    let close: Double
+    var high: Double
+    var low: Double
+    var close: Double
     var atr: Double = 0
 
     var isBullish: Bool { close >= open }
