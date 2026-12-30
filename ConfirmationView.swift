@@ -6,6 +6,12 @@ struct ConfirmationView: View {
     var body: some View {
         NavigationView {
             List {
+                Section("دۆخ") {
+                    Text(vm.statusMessage)
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+
                 Section("پشکنینەکان") {
                     HStack {
                         Image(systemName: vm.currentRSI <= 40 || vm.currentRSI >= 60
@@ -24,13 +30,14 @@ struct ConfirmationView: View {
                         Text(vm.newsSafe ? "هەواڵ: سەلامەت" : "هەواڵ: مەترسی")
                     }
                 }
-                Section("زۆنە چالاکەکان") {
+
+                Section("زۆنە چالاکەکان (\(vm.zones.filter { !$0.dead }.count))") {
                     ForEach(vm.zones.filter { !$0.dead }) { z in
                         VStack(alignment: .leading) {
                             Text(z.name()).font(.headline)
-                            Text("Top: \(String(format: "%.5f", z.top)) · Bot: \(String(format: "%.5f", z.bot))")
+                            Text("Top: \(String(format: "%.2f", z.top)) · Bot: \(String(format: "%.2f", z.bot))")
                                 .font(.caption)
-                            Text("State: \(z.state) · Touches: \(z.touches)")
+                            Text("State: \(z.state.rawValue) · Touches: \(z.touches)")
                                 .font(.caption2).foregroundColor(.gray)
                         }
                     }
