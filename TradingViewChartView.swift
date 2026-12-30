@@ -1,6 +1,7 @@
 import SwiftUI
 import LightweightCharts
 
+@MainActor
 struct TradingViewChartView: View {
     @EnvironmentObject var vm: TradingViewModel
 
@@ -89,6 +90,7 @@ struct TradingViewChartView: View {
 
 // MARK: - TradingView Lightweight Charts Wrapper
 
+@MainActor
 private struct TVChartViewRepresentable: UIViewRepresentable {
     let candles: [Candle]
     let signals: [Signal]
@@ -140,8 +142,11 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
 
         let series = chart.addCandlestickSeries(options: candleOptions)
 
-        // Markers plugin for BUY/SELL signals
-        let markersPlugin = chart.createSeriesMarkersPlugin(series: series)
+        // ✅ دروستکردنی مارکەر بە APIـی نوێ (createMarkersPlugin)
+        let markersPlugin = series.createMarkersPlugin(
+            data: [],
+            options: SeriesMarkersOptions(active: true, autoScale: true)
+        )
 
         context.coordinator.chart = chart
         context.coordinator.candleSeries = series
@@ -160,6 +165,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         Coordinator()
     }
 
+    @MainActor
     final class Coordinator {
         var chart: LightweightCharts?
         var candleSeries: CandlestickSeries?
@@ -180,6 +186,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             guard let chart = chart, let series = candleSeries, let markers = markersPlugin else { return }
             guard !candles.isEmpty else { return }
 
+            // ✅ گۆڕینی کات بۆ timestamp ی چرکەیی (Time = .timestamp(Int))
             let data: [CandlestickData] = candles.map { c in
                 CandlestickData(
                     time: .timestamp(Int(c.time / 1000)),
@@ -208,7 +215,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             lastFirstTime = candles.first?.time ?? 0
             lastLastTime = candles.last?.time ?? 0
 
-            // Update markers
+            // ✅ نوێکردنەوەی مارکەرەکان بە APIـی نوێ
             let markerData: [SeriesMarker] = signals.map { s in
                 SeriesMarker(
                     time: .timestamp(Int(s.time / 1000)),
@@ -219,9 +226,9 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
                     size: 1
                 )
             }
-            markers.setMarkers(markers: markerData)
+            markers.setMarkers(data: markerData)
 
-            // Update price lines for latest signal
+            // نوێکردنەوەی ھێڵەکانی Entry/SL/TP بۆ دوایین سیگنال
             updateSignalPriceLines(series: series, latestSignal: signals.first)
         }
 
