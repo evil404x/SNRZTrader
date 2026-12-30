@@ -1,14 +1,14 @@
 import Foundation
 
-final class WebSocketManager: NSObject, URLSessionWebSocketDelegate {
+final class WebSocketManager: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     private var task: URLSessionWebSocketTask?
     private var session: URLSession?
     private let symbol: String
     private let apiKey: String
     private var isReceiving = false
 
-    var onTick: ((Double, Int64) -> Void)?
-    var onStateChange: ((Bool) -> Void)?
+    var onTick: (@Sendable (Double, Int64) -> Void)?
+    var onStateChange: (@Sendable (Bool) -> Void)?
 
     private(set) var connected: Bool = false
 
