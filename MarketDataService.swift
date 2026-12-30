@@ -2,12 +2,14 @@ import Foundation
 
 enum MarketDataError: LocalizedError {
     case missingAPIKey
+    case rateLimited
     case apiError(String)
     case noData
 
     var errorDescription: String? {
         switch self {
         case .missingAPIKey: return "API Key دانەنراوە"
+        case .rateLimited: return "سنووری API تەواو بووە — چاوەڕێ بکە"
         case .apiError(let msg): return msg
         case .noData: return "هیچ داتایەک وەرنەگیرا"
         }
@@ -17,10 +19,13 @@ enum MarketDataError: LocalizedError {
 final class MarketDataService {
     private let baseURL = "https://api.twelvedata.com"
 
+    private func currentKey() -> String {
+        (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func fetchCandles(symbol: String, interval: String,
                       outputsize: Int = 350) async throws -> [Candle] {
-        let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiKey = currentKey()
         guard !apiKey.isEmpty else { throw MarketDataError.missingAPIKey }
 
         var comps = URLComponents(string: "\(baseURL)/time_series")!
@@ -31,11 +36,18 @@ final class MarketDataService {
             .init(name: "apikey", value: apiKey)
         ]
 
-        let (data, _) = try await URLSession.shared.data(from: comps.url!)
-        let resp = try JSONDecoder().decode(TDResponse.self, from: data)
+        let (data, response) = try await URLSession.shared.data(from: comps.url!)
+        if let http = response as? HTTPURLResponse, http.statusCode == 429 {
+            throw MarketDataError.rateLimited
+        }
 
-        if let status = resp.status, status == "error" {
-            throw MarketDataError.apiError(resp.message ?? "هەڵەی API")
+        let resp = try JSONDecoder().decode(TDResponse.self, from: data)
+        if let status = resp.status?.lowercased(), status == "error" {
+            let msg = resp.message ?? "هەڵەی API"
+            if msg.lowercased().contains("credits") || msg.lowercased().contains("limit") {
+                throw MarketDataError.rateLimited
+            }
+            throw MarketDataError.apiError(msg)
         }
 
         guard let values = resp.values, !values.isEmpty else {
@@ -65,24 +77,55 @@ final class MarketDataService {
             )
         }.sorted { $0.time < $1.time }
 
-        guard candles.count >= 25 else { throw MarketDataError.noData }
+        guard candles.count >= 20 else { throw MarketDataError.noData }
         return candles
+    }
+
+    func fetchLatestPrice(symbol: String) async throws -> Double {
+        let apiKey = currentKey()
+        guard !apiKey.isEmpty else { throw MarketDataError.missingAPIKey }
+
+        var comps = URLComponents(string: "\(baseURL)/price")!
+        comps.queryItems = [
+            .init(name: "symbol", value: symbol),
+            .init(name: "apikey", value: apiKey)
+        ]
+        let (data, response) = try await URLSession.shared.data(from: comps.url!)
+        if let http = response as? HTTPURLResponse, http.statusCode == 429 {
+            throw MarketDataError.rateLimited
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw MarketDataError.noData
+        }
+        if let status = json["status"] as? String, status.lowercased() == "error" {
+            let msg = (json["message"] as? String) ?? ""
+            if msg.lowercased().contains("credits") || msg.lowercased().contains("limit") {
+                throw MarketDataError.rateLimited
+            }
+            throw MarketDataError.apiError(msg)
+        }
+        if let price = (json["price"] as? NSNumber)?.doubleValue {
+            return price
+        }
+        throw MarketDataError.noData
     }
 
     // MARK: - Demo Data
 
     static func generateDemoData() -> (m30: [Candle], h1: [Candle]) {
-        let m30 = generateDemoCandles(for: .m30)
-        let h1 = generateDemoCandles(for: .h1)
-        return (m30, h1)
+        (generateDemoCandles(for: .m30), generateDemoCandles(for: .h1))
     }
 
-    static func generateDemoCandles(for tf: Timeframe) -> [Candle] {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+    static func generateDemoCandles(
+        for tf: Timeframe,
+        endTimeMs: Int64? = nil,
+        endPrice: Double? = nil,
+        count: Int = 360
+    ) -> [Candle] {
+        let nowMs = endTimeMs ?? Int64(Date().timeIntervalSince1970 * 1000)
         let stepMs = Int64(tf.seconds) * 1000
-        let count = 360
-        let basePrice = 4335.0
-        var seed: UInt64 = UInt64(tf.seconds) &* 987654321 &+ 42424242
+        let basePrice = endPrice ?? 4335.0
+        var seed: UInt64 = UInt64(tf.seconds) &* 987654321 &+ UInt64(abs(nowMs % 1_000_000)) &+ 42424242
 
         func rand() -> Double {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
@@ -91,7 +134,7 @@ final class MarketDataService {
 
         let scale: Double
         switch tf {
-        case .m1: scale = 0.35
+        case .m1: scale = 0.30
         case .m5: scale = 0.55
         case .m15: scale = 0.8
         case .m30: scale = 1.0
@@ -101,29 +144,48 @@ final class MarketDataService {
         case .w1: scale = 12.0
         }
 
-        var candles: [Candle] = []
-        for i in 0..<count {
-            let t = now - Int64(count - i) * stepMs
-            let trend = 26.0 * sin(Double(i) * 0.032) + 12.0 * sin(Double(i) * 0.011)
-            let mid = basePrice + trend * scale
-            let open = mid + rand() * 0.8 * scale
+        let lastBucket = (nowMs / stepMs) * stepMs
+        var temp: [Candle] = []
+        temp.reserveCapacity(count)
+        var price = basePrice
 
-            if i % 18 == 5 {
-                let dir: Double = sin(Double(i) * 0.032) >= 0 ? 1 : -1
-                let body = (2.2 + abs(rand()) * 1.5) * scale
-                let close = open + dir * body
-                let high = max(open, close) + body * 0.04
-                let low = min(open, close) - body * 0.04
-                candles.append(Candle(time: t, open: open, high: high, low: low, close: close))
-            } else {
-                let body = ((rand() * 1.4) + (sin(Double(i) * 0.05) > 0 ? 0.8 : -0.8)) * scale
-                let close = open + body
-                let wickUp = (0.25 + abs(rand()) * 0.7) * scale
-                let wickDn = (0.25 + abs(rand()) * 0.7) * scale
-                let high = max(open, close) + wickUp
-                let low = min(open, close) - wickDn
-                candles.append(Candle(time: t, open: open, high: high, low: low, close: close))
+        for i in 0..<count {
+            let bucketTime = lastBucket - Int64(count - 1 - i) * stepMs
+            let phase = Double(i) / Double(max(count - 1, 1))
+            let open = price
+            let bodyMove = rand() * 2.2 * scale + (sin(phase * .pi * 16) >= 0 ? 0.6 : -0.6) * scale
+            let close = open + bodyMove
+            let wickUp = (0.2 + abs(rand()) * 0.8) * scale
+            let wickDn = (0.2 + abs(rand()) * 0.8) * scale
+            let high = max(open, close) + wickUp
+            let low = min(open, close) - wickDn
+            temp.append(Candle(time: bucketTime, open: open, high: high, low: low, close: close))
+            price = close
+        }
+
+        var candles: [Candle] = []
+        if let lastClose = temp.last?.close {
+            let delta = basePrice - lastClose
+            candles = temp.map { c in
+                Candle(
+                    time: c.time,
+                    open: c.open + delta,
+                    high: c.high + delta,
+                    low: c.low + delta,
+                    close: c.close + delta
+                )
             }
+        } else {
+            candles = temp
+        }
+
+        if !candles.isEmpty {
+            let last = candles.removeLast()
+            let open = last.open
+            let close = basePrice
+            let high = max(last.high, max(open, close)) + 0.15 * scale
+            let low = min(last.low, min(open, close)) - 0.15 * scale
+            candles.append(Candle(time: lastBucket, open: open, high: high, low: low, close: close))
         }
         return candles
     }
