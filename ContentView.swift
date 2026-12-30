@@ -9,7 +9,8 @@ struct ContentView: View {
             SNRZChartView(
                 candles: vm.m30Candles,
                 zones: vm.zones,
-                signals: vm.signals
+                signals: vm.signals,
+                statusMessage: vm.statusMessage
             )
             .tabItem { Label("چارت", systemImage: "chart.xyaxis.line") }
             .tag(0)
