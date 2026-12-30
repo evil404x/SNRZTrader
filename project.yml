@@ -26,6 +26,6 @@ targets:
         INFOPLIST_FILE: Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.snrz.trader
         GENERATE_INFOPLIST_FILE: NO
-        SWIFT_VERSION: "6.0"
+        SWIFT_VERSION: "5.0"
     dependencies:
       - package: LightweightCharts
