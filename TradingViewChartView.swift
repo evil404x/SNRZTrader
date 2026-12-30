@@ -12,26 +12,26 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         let chart = LightweightCharts()
 
         // ✅ LayoutOptions ی پاکێجەکە (نەک یەکەی SwiftUI)
-        var layout = LightweightCharts.LayoutOptions()
+        var layout = LayoutOptions()
         layout.background = .solid(color: "#000000")
         layout.textColor = "#9CA3AF"
         layout.attributionLogo = true
         layout.fontSize = 11
 
         // Price Scale
-        var rightScale = LightweightCharts.PriceScaleOptions()
+        var rightScale = PriceScaleOptions()
         rightScale.borderColor = "rgba(255,255,255,0.1)"
         rightScale.borderVisible = true
 
         // Time Scale
-        var timeScale = LightweightCharts.TimeScaleOptions()
+        var timeScale = TimeScaleOptions()
         timeScale.borderColor = "rgba(255,255,255,0.1)"
         timeScale.borderVisible = true
         timeScale.timeVisible = true
         timeScale.secondsVisible = false
         timeScale.rightOffset = 4
 
-        var chartOptions = LightweightCharts.ChartOptions()
+        var chartOptions = ChartOptions()
         chartOptions.layout = layout
         chartOptions.rightPriceScale = rightScale
         chartOptions.timeScale = timeScale
@@ -39,7 +39,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         chart.applyOptions(options: chartOptions)
 
         // Candlestick series (سپی / شین بەپێی PDF)
-        var candleOptions = LightweightCharts.CandlestickSeriesOptions()
+        var candleOptions = CandlestickSeriesOptions()
         candleOptions.upColor = "#FFFFFF"
         candleOptions.downColor = "#3B82F6"
         candleOptions.borderUpColor = "#FFFFFF"
@@ -94,10 +94,10 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             guard let chart = chart, let series = candleSeries, let markers = markersPlugin else { return }
             guard !candles.isEmpty else { return }
 
-            // ✅ .utcTimestamp لەجیاتی .timestamp
+            // ✅ .utc(timestamp:) بۆ کاتی Unix
             let data: [CandlestickData] = candles.map { c in
                 CandlestickData(
-                    time: .utcTimestamp(Int(c.time / 1000)),
+                    time: .utc(timestamp: Double(c.time / 1000)),
                     open: c.open,
                     high: c.high,
                     low: c.low,
@@ -124,16 +124,16 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             lastLastTime = candles.last?.time ?? 0
 
             // ✅ نوێکردنەوەی مارکەرەکان
-            let markerData: [SeriesMarker] = signals.map { s in
+            let markerData: [SeriesMarker] = signals.reversed().map { s in
                 SeriesMarker(
-                    time: .utcTimestamp(Int(s.time / 1000)),
+                    time: .utc(timestamp: Double(s.time / 1000)),
                     position: s.isBuy ? .belowBar : .aboveBar,
                     shape: s.isBuy ? .arrowUp : .arrowDown,
                     color: s.isBuy ? "#10B981" : "#EF4444",
                     text: s.isBuy ? "BUY" : "SELL"
                 )
             }
-            markers.setMarkers(data: markerData)
+            markers.setMarkers(markerData)
 
             updateSignalPriceLines(series: series, latestSignal: signals.first)
         }
