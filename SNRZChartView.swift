@@ -1,315 +1,375 @@
 import SwiftUI
 
 struct SNRZChartView: View {
-    let candles: [Candle]
-    let zones: [Zone]
-    let signals: [Signal]
-    let rsiValues: [Double]
-    var statusMessage: String = ""
-    var onReload: (() -> Void)? = nil
+    @EnvironmentObject var vm: TradingViewModel
 
-    @State private var baseVisibleCount: CGFloat = 65
-    @State private var dragStartCount: CGFloat? = nil
-    @State private var panOffset: CGFloat = 0
-    @State private var dragStartPan: CGFloat? = nil
-    @State private var selectedIdx: Int? = nil
+    // View state
+    @State private var visibleBars: CGFloat = 85
+    @State private var panBars: CGFloat = 0
+    @State private var priceOffset: CGFloat = 0
+    @State private var priceZoom: CGFloat = 1.0
+
+    @State private var dragStartPan: CGFloat?
+    @State private var dragStartPriceOffset: CGFloat?
+    @State private var zoomStartBars: CGFloat?
+    @State private var zoomStartPriceZoom: CGFloat?
+
+    @State private var crosshairIndex: Int?
+    @State private var crosshairPoint: CGPoint?
+
     @State private var showRSI: Bool = true
-
-    private let axisW: CGFloat = 58
-    private let plotLeft: CGFloat = 6
-    private let topInset: CGFloat = 88
-    private let timeH: CGFloat = 22
+    @State private var showZones: Bool = true
 
     var body: some View {
-        GeometryReader { geo in
-            let totalW = geo.size.width
-            let totalH = geo.size.height
-            let plotRight = max(totalW - axisW, plotLeft + 10)
-            let plotW = plotRight - plotLeft
-            let rsiH: CGFloat = showRSI ? 104 : 0
-            let gap: CGFloat = showRSI ? 8 : 0
-            let mainH = max(totalH - topInset - timeH - rsiH - gap - 10, 120)
+        VStack(spacing: 0) {
+            headerControls
+            Divider().background(Color.white.opacity(0.1))
+            chartArea
+        }
+        .background(Color.black)
+        .preferredColorScheme(.dark)
+        .onAppear {
+            visibleBars = vm.selectedTimeframe.defaultVisibleBars
+        }
+        .onChange(of: vm.selectedTimeframe) { newTF in
+            visibleBars = newTF.defaultVisibleBars
+            panBars = 0
+            priceOffset = 0
+            priceZoom = 1.0
+            crosshairIndex = nil
+            crosshairPoint = nil
+        }
+    }
 
-            let total = candles.count
-            let maxVis = max(total, 15)
-            let visCount = min(max(Int(baseVisibleCount.rounded()), 15), maxVis)
-            let maxPan = max(0, total - visCount)
-            let panInt = min(max(Int(panOffset.rounded()), 0), maxPan)
-            let endIdx = max(0, total - 1 - panInt)
-            let startIdx = max(0, endIdx - visCount + 1)
-            let slice = total > 0 ? Array(candles[startIdx...endIdx]) : []
+    // MARK: - Header Controls
 
-            ZStack(alignment: .top) {
-                Color.black.ignoresSafeArea()
+    private var headerControls: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(vm.isDemoMode ? Color.orange : Color.green)
+                    .frame(width: 8, height: 8)
+                Text(vm.statusMessage.isEmpty ? "SNRZ Trader" : vm.statusMessage)
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.85))
+                    .lineLimit(1)
+                Spacer()
+                Button {
+                    resetView()
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 32, height: 30)
+                        .background(Color.white.opacity(0.12))
+                        .cornerRadius(7)
+                }
+                Button {
+                    showRSI.toggle()
+                } label: {
+                    Text("RSI")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(showRSI ? .black : .white)
+                        .frame(width: 40, height: 30)
+                        .background(showRSI ? Color.white : Color.white.opacity(0.12))
+                        .cornerRadius(7)
+                }
+                Button {
+                    showZones.toggle()
+                } label: {
+                    Image(systemName: showZones ? "rectangle.dashed" : "rectangle")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 32, height: 30)
+                        .background(Color.white.opacity(0.12))
+                        .cornerRadius(7)
+                }
+                Button {
+                    vm.reload()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 32, height: 30)
+                        .background(Color.white.opacity(0.12))
+                        .cornerRadius(7)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
 
-                if candles.isEmpty {
-                    VStack(spacing: 14) {
-                        ProgressView().tint(.white)
-                        Text("داتا بار دەبێت یان API Key پێویستە...")
-                            .foregroundColor(.gray)
-                            .font(.caption)
-                        if let onReload {
-                            Button("نوێکردنەوە", action: onReload)
-                                .buttonStyle(.borderedProminent)
+            // Timeframe selector
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Timeframe.allCases) { tf in
+                        let isSelected = vm.selectedTimeframe == tf
+                        Button {
+                            vm.selectTimeframe(tf)
+                        } label: {
+                            Text(tf.displayName)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(isSelected ? .black : .white.opacity(0.85))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(isSelected ? Color.white : Color.white.opacity(0.12))
+                                .cornerRadius(6)
                         }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
+            }
+        }
+        .background(Color.black)
+    }
+
+    // MARK: - Chart Area
+
+    private var chartArea: some View {
+        GeometryReader { geo in
+            let m = ChartMetrics(size: geo.size, showRSI: showRSI)
+
+            ZStack {
+                if vm.chartCandles.isEmpty {
+                    VStack(spacing: 12) {
+                        ProgressView().tint(.white)
+                        Text("داتا بار دەبێت...")
+                            .font(.caption)
+                            .foregroundColor(.gray)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     Canvas { context, _ in
-                        drawChart(
-                            context: &context,
-                            plotLeft: plotLeft,
-                            plotRight: plotRight,
-                            plotW: plotW,
-                            topInset: topInset,
-                            mainH: mainH,
-                            rsiH: rsiH,
-                            gap: gap,
-                            slice: slice,
-                            startIdx: startIdx,
-                            endIdx: endIdx
-                        )
+                        drawChart(context: &context, metrics: m)
                     }
                     .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 10)
-                            .onChanged { value in
-                                if dragStartPan == nil { dragStartPan = panOffset }
-                                let cw = max(plotW / CGFloat(max(visCount, 1)), 1)
-                                let delta = value.translation.width / cw
-                                let newPan = (dragStartPan ?? 0) + delta
-                                panOffset = min(max(newPan, 0), CGFloat(maxPan))
-                            }
-                            .onEnded { _ in dragStartPan = nil }
-                    )
-                    .simultaneousGesture(
-                        MagnificationGesture()
-                            .onChanged { value in
-                                if dragStartCount == nil { dragStartCount = baseVisibleCount }
-                                let proposed = (dragStartCount ?? 65) / value
-                                baseVisibleCount = min(max(proposed, 15), CGFloat(max(total, 15)))
-                                let newVis = min(max(Int(baseVisibleCount.rounded()), 15), maxVis)
-                                let newMaxPan = max(0, total - newVis)
-                                panOffset = min(panOffset, CGFloat(newMaxPan))
-                            }
-                            .onEnded { _ in dragStartCount = nil }
-                    )
-                    .simultaneousGesture(
-                        SpatialTapGesture()
-                            .onEnded { value in
-                                let x = value.location.x
-                                if x >= plotLeft && x <= plotRight && !slice.isEmpty {
-                                    let cw = plotW / CGFloat(slice.count)
-                                    let idx = startIdx + Int((x - plotLeft) / cw)
-                                    selectedIdx = min(max(idx, startIdx), endIdx)
-                                } else {
-                                    selectedIdx = nil
-                                }
-                            }
-                    )
-                }
-
-                // Top Info & Controls
-                VStack(spacing: 6) {
-                    HStack {
-                        if let idx = selectedIdx, idx < candles.count {
-                            let c = candles[idx]
-                            Text("O \(fmt(c.open))  H \(fmt(c.high))  L \(fmt(c.low))  C \(fmt(c.close))")
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.black.opacity(0.85))
-                                .cornerRadius(6)
-                        } else if !statusMessage.isEmpty {
-                            Text(statusMessage)
-                                .font(.caption2)
-                                .foregroundColor(.white.opacity(0.9))
-                                .lineLimit(2)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.black.opacity(0.75))
-                                .cornerRadius(8)
-                        }
-                        Spacer()
+                    .gesture(makeDragGesture(metrics: m))
+                    .simultaneousGesture(makeMagnifyGesture(metrics: m, total: vm.chartCandles.count))
+                    .onTapGesture(count: 2) {
+                        resetView()
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 8)
-
-                    HStack(spacing: 6) {
-                        Spacer()
-                        Button {
-                            baseVisibleCount = max(15, baseVisibleCount - 12)
-                        } label: {
-                            Image(systemName: "plus.magnifyingglass")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
-                                .frame(width: 34, height: 34)
-                                .background(Color.white.opacity(0.16))
-                                .cornerRadius(8)
-                        }
-
-                        Button {
-                            baseVisibleCount = min(CGFloat(max(total, 15)), baseVisibleCount + 12)
-                        } label: {
-                            Image(systemName: "minus.magnifyingglass")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
-                                .frame(width: 34, height: 34)
-                                .background(Color.white.opacity(0.16))
-                                .cornerRadius(8)
-                        }
-
-                        Button {
-                            baseVisibleCount = 65
-                            panOffset = 0
-                            selectedIdx = nil
-                        } label: {
-                            Image(systemName: "arrow.right.to.line")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(.white)
-                                .frame(width: 34, height: 34)
-                                .background(Color.white.opacity(0.16))
-                                .cornerRadius(8)
-                        }
-
-                        Button {
-                            showRSI.toggle()
-                        } label: {
-                            Text("RSI")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(showRSI ? .black : .white)
-                                .frame(width: 40, height: 34)
-                                .background(showRSI ? Color.white : Color.white.opacity(0.16))
-                                .cornerRadius(8)
-                        }
-
-                        if let onReload {
-                            Button(action: onReload) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 34, height: 34)
-                                    .background(Color.white.opacity(0.16))
-                                    .cornerRadius(8)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                }
-
-                // Bottom Hint
-                VStack {
-                    Spacer()
-                    Text("بە دوو پەنجە زووم بکە · ڕابکێشە بۆ جوڵان · کلیک بۆ OHLC")
-                        .font(.system(size: 10))
-                        .foregroundColor(.white.opacity(0.45))
-                        .padding(.bottom, 2)
                 }
             }
+            .coordinateSpace(name: "chartSpace")
         }
-        .ignoresSafeArea(edges: .bottom)
     }
 
-    private func fmt(_ v: Double) -> String {
-        String(format: "%.2f", v)
+    private func resetView() {
+        visibleBars = vm.selectedTimeframe.defaultVisibleBars
+        panBars = 0
+        priceOffset = 0
+        priceZoom = 1.0
+        crosshairIndex = nil
+        crosshairPoint = nil
     }
 
-    private func drawChart(
-        context: inout GraphicsContext,
-        plotLeft: CGFloat,
-        plotRight: CGFloat,
-        plotW: CGFloat,
-        topInset: CGFloat,
-        mainH: CGFloat,
-        rsiH: CGFloat,
-        gap: CGFloat,
-        slice: [Candle],
-        startIdx: Int,
-        endIdx: Int
-    ) {
-        guard !slice.isEmpty else { return }
+    // MARK: - Gestures
 
-        let mainRect = CGRect(x: plotLeft, y: topInset, width: plotW, height: mainH)
+    private func makeDragGesture(metrics m: ChartMetrics) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if dragStartPan == nil {
+                    dragStartPan = panBars
+                    dragStartPriceOffset = priceOffset
+                }
+
+                let total = vm.chartCandles.count
+                guard total > 0 else { return }
+
+                let visCount = min(max(Int(visibleBars.rounded()), 12), max(total, 12))
+                let maxPan = CGFloat(max(0, total - visCount))
+
+                let newPan = (dragStartPan ?? 0) + value.translation.width / max(m.barWidth, 1)
+                panBars = min(max(newPan, 0), maxPan)
+
+                let newOffset = (dragStartPriceOffset ?? 0) + value.translation.height / max(m.mainRect.height, 1)
+                priceOffset = min(max(newOffset, -0.8), 0.8)
+
+                // Crosshair
+                let loc = value.location
+                crosshairPoint = loc
+                if loc.x >= m.plotLeft && loc.x <= m.plotRight &&
+                   loc.y >= m.mainRect.minY && loc.y <= m.mainRect.maxY {
+                    let local = Int((loc.x - m.plotLeft) / max(m.barWidth, 1))
+                    let sliceStart = currentLeftIndex(total: total, visCount: visCount, pan: panBars)
+                    let idx = sliceStart + local
+                    if idx >= 0 && idx < total {
+                        crosshairIndex = idx
+                    }
+                } else {
+                    crosshairIndex = nil
+                }
+            }
+            .onEnded { value in
+                let wasTap = abs(value.translation.width) < 4 && abs(value.translation.height) < 4
+                dragStartPan = nil
+                dragStartPriceOffset = nil
+
+                if !wasTap {
+                    return
+                }
+                // Tap behavior
+                let loc = value.location
+                let total = vm.chartCandles.count
+                guard total > 0 else { return }
+                let visCount = min(max(Int(visibleBars.rounded()), 12), max(total, 12))
+                let sliceStart = currentLeftIndex(total: total, visCount: visCount, pan: panBars)
+
+                if loc.x >= m.plotLeft && loc.x <= m.plotRight &&
+                   loc.y >= m.mainRect.minY && loc.y <= m.mainRect.maxY {
+                    let local = Int((loc.x - m.plotLeft) / max(m.barWidth, 1))
+                    let idx = sliceStart + local
+                    if idx >= 0 && idx < total {
+                        crosshairIndex = idx
+                        crosshairPoint = CGPoint(
+                            x: m.plotLeft + (CGFloat(local) + 0.5) * m.barWidth,
+                            y: min(max(loc.y, m.mainRect.minY), m.mainRect.maxY)
+                        )
+                    }
+                } else {
+                    crosshairIndex = nil
+                    crosshairPoint = nil
+                }
+            }
+    }
+
+    private func makeMagnifyGesture(metrics m: ChartMetrics, total: Int) -> some Gesture {
+        MagnificationGesture()
+            .onChanged { value in
+                if zoomStartBars == nil {
+                    zoomStartBars = visibleBars
+                    zoomStartPriceZoom = priceZoom
+                }
+                let startBars = zoomStartBars ?? visibleBars
+                let startZoom = zoomStartPriceZoom ?? priceZoom
+                let maxBars = CGFloat(max(total, 12))
+                visibleBars = min(max(startBars / value, 12), maxBars)
+                priceZoom = min(max(startZoom * CGFloat(value), 0.4), 3.0)
+
+                let visCount = min(max(Int(visibleBars.rounded()), 12), max(total, 12))
+                let maxPan = CGFloat(max(0, total - visCount))
+                panBars = min(panBars, maxPan)
+            }
+            .onEnded { _ in
+                zoomStartBars = nil
+                zoomStartPriceZoom = nil
+            }
+    }
+
+    private func currentLeftIndex(total: Int, visCount: Int, pan: CGFloat) -> Int {
+        let rightIdx = max(total - 1 - Int(pan.rounded()), visCount - 1)
+        return max(0, rightIdx - visCount + 1)
+    }
+
+    // MARK: - Drawing
+
+    private func drawChart(context: inout GraphicsContext, metrics m: ChartMetrics) {
+        let candles = vm.chartCandles
+        let total = candles.count
+        guard total > 0 else { return }
+
+        let visCount = min(max(Int(visibleBars.rounded()), 12), max(total, 12))
+        let maxPan = max(0, total - visCount)
+        let panClamped = min(max(panBars, 0), CGFloat(maxPan))
+        let rightIdx = max(min(total - 1 - Int(panClamped.rounded()), total - 1), visCount - 1)
+        let leftIdx = max(0, rightIdx - visCount + 1)
+        guard leftIdx <= rightIdx else { return }
+
+        let slice = Array(candles[leftIdx...rightIdx])
+        let sliceCount = slice.count
+        let barW = m.plotW / CGFloat(max(sliceCount, 1))
+
+        // Price range from visible candles
         let maxP = slice.map(\.high).max() ?? 1
         let minP = slice.map(\.low).min() ?? 0
-        let pad = max((maxP - minP) * 0.05, 0.5)
-        let topP = maxP + pad
-        let botP = minP - pad
-        let range = max(topP - botP, 0.0001)
+        let pad = max((maxP - minP) * 0.08, 0.5)
+        let baseMin = minP - pad
+        let baseMax = maxP + pad
+        let baseRange = max(baseMax - baseMin, 0.0001)
+
+        let vRange = baseRange / priceZoom
+        let baseCenter = (baseMax + baseMin) / 2
+        let vCenter = baseCenter + priceOffset * baseRange
+        let vMin = vCenter - vRange / 2
+        let vMax = vCenter + vRange / 2
 
         func yForPrice(_ p: Double) -> CGFloat {
-            mainRect.maxY - CGFloat((p - botP) / range) * mainRect.height
+            m.mainRect.maxY - CGFloat((p - vMin) / vRange) * m.mainRect.height
         }
 
-        // 1. Horizontal Grid + Price Axis
+        // Background
+        context.fill(Path(CGRect(origin: .zero, size: m.size)), with: .color(.black))
+
+        // Grid & Price axis
         for i in 0...5 {
-            let p = botP + (topP - botP) * Double(i) / 5.0
+            let p = vMin + vRange * Double(i) / 5.0
             let y = yForPrice(p)
             var line = Path()
-            line.move(to: CGPoint(x: plotLeft, y: y))
-            line.addLine(to: CGPoint(x: plotRight, y: y))
-            context.stroke(line, with: .color(.white.opacity(0.08)), lineWidth: 0.7)
+            line.move(to: CGPoint(x: m.plotLeft, y: y))
+            line.addLine(to: CGPoint(x: m.plotRight, y: y))
+            context.stroke(line, with: .color(.white.opacity(0.07)), lineWidth: 0.7)
 
-            let txt = Text(fmt(p))
+            let label = Text(fmtPrice(p))
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundColor(.gray)
-            context.draw(txt, at: CGPoint(x: plotRight + 4, y: y), anchor: .leading)
+            context.draw(label, at: CGPoint(x: m.plotRight + 4, y: y), anchor: .leading)
         }
 
-        // 2. Vertical Grid
-        let step = max(1, slice.count / 6)
-        for i in stride(from: 0, to: slice.count, by: step) {
-            let x = plotLeft + (CGFloat(i) + 0.5) * (plotW / CGFloat(slice.count))
+        // Main plot clipped
+        var plotCtx = context
+        plotCtx.clip(to: Path(m.mainRect))
+
+        // Vertical grid lines
+        let gridStep = max(1, sliceCount / 5)
+        for i in stride(from: 0, to: sliceCount, by: gridStep) {
+            let x = m.plotLeft + (CGFloat(i) + 0.5) * barW
             var line = Path()
-            line.move(to: CGPoint(x: x, y: mainRect.minY))
-            line.addLine(to: CGPoint(x: x, y: mainRect.maxY))
-            context.stroke(line, with: .color(.white.opacity(0.06)), lineWidth: 0.6)
+            line.move(to: CGPoint(x: x, y: m.mainRect.minY))
+            line.addLine(to: CGPoint(x: x, y: m.mainRect.maxY))
+            plotCtx.stroke(line, with: .color(.white.opacity(0.06)), lineWidth: 0.6)
         }
 
-        // 3. Zones
-        let firstTime = slice.first?.time ?? 0
-        let lastTime = slice.last?.time ?? 1
-        let timeSpan = max(Double(lastTime - firstTime), 1.0)
+        // Zones
+        if showZones {
+            let firstTime = slice.first?.time ?? 0
+            let lastTime = slice.last?.time ?? 1
+            let timeSpan = max(Double(lastTime - firstTime), 1.0)
 
-        for z in zones where !z.dead {
-            guard z.top >= botP && z.bot <= topP else { continue }
-            if z.born > lastTime && z.state.rawValue < 2 { continue }
+            for z in vm.zones where !z.dead {
+                guard z.top >= vMin && z.bot <= vMax else { continue }
+                if z.born > lastTime && z.state.rawValue < 2 { continue }
 
-            let zTop = min(z.top, topP)
-            let zBot = max(z.bot, botP)
-            let yTop = yForPrice(zTop)
-            let yBot = yForPrice(zBot)
+                let zTop = min(z.top, vMax)
+                let zBot = max(z.bot, vMin)
+                let yTop = yForPrice(zTop)
+                let yBot = yForPrice(zBot)
 
-            let xLeft: CGFloat
-            if z.born <= firstTime {
-                xLeft = plotLeft
-            } else {
-                let ratio = Double(z.born - firstTime) / timeSpan
-                xLeft = plotLeft + CGFloat(min(max(ratio, 0), 1)) * plotW
+                let xLeft: CGFloat
+                if z.born <= firstTime {
+                    xLeft = m.plotLeft
+                } else {
+                    let ratio = Double(z.born - firstTime) / timeSpan
+                    xLeft = m.plotLeft + CGFloat(min(max(ratio, 0), 1)) * m.plotW
+                }
+
+                let rect = CGRect(x: xLeft, y: yTop, width: max(m.plotRight - xLeft, 2), height: max(yBot - yTop, 2))
+                let base: Color = z.dir == 1 ? .teal : .orange
+                let alpha: Double = z.state.rawValue >= 2 ? 0.18 : 0.08
+
+                plotCtx.fill(Path(rect), with: .color(base.opacity(alpha)))
+                plotCtx.stroke(Path(rect), with: .color(base.opacity(z.state.rawValue >= 2 ? 0.55 : 0.25)), lineWidth: 0.8)
+
+                let txt = Text(z.name())
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .foregroundColor(base.opacity(0.95))
+                plotCtx.draw(txt, at: CGPoint(x: m.plotRight - 4, y: (yTop + yBot) / 2), anchor: .trailing)
             }
-
-            let rect = CGRect(x: xLeft, y: yTop, width: max(plotRight - xLeft, 2), height: max(yBot - yTop, 2))
-            let baseColor: Color = z.dir == 1 ? .teal : .orange
-            let alpha: Double = z.state.rawValue >= 2 ? 0.20 : 0.09
-
-            context.fill(Path(rect), with: .color(baseColor.opacity(alpha)))
-            if z.state.rawValue >= 2 {
-                context.stroke(Path(rect), with: .color(baseColor.opacity(0.6)), lineWidth: 0.8)
-            }
-
-            let nameText = Text(z.name())
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .foregroundColor(baseColor.opacity(0.95))
-            context.draw(nameText, at: CGPoint(x: plotRight - 4, y: (yTop + yBot) / 2), anchor: .trailing)
         }
 
-        // 4. Candlesticks (سپی / شین بەپێی PDF)
-        let cw = plotW / CGFloat(slice.count)
-        let bodyW = max(cw * 0.68, 1.5)
-
+        // Candlesticks
+        let bodyW = max(barW * 0.68, 1.5)
         for (i, c) in slice.enumerated() {
-            let x = plotLeft + (CGFloat(i) + 0.5) * cw
+            let x = m.plotLeft + (CGFloat(i) + 0.5) * barW
             let yO = yForPrice(c.open)
             let yC = yForPrice(c.close)
             let yH = yForPrice(c.high)
@@ -317,12 +377,12 @@ struct SNRZChartView: View {
 
             let color: Color = c.isBullish
                 ? Color.white
-                : Color(red: 0.20, green: 0.50, blue: 1.0)
+                : Color(red: 0.22, green: 0.52, blue: 1.0)
 
             var wick = Path()
             wick.move(to: CGPoint(x: x, y: yH))
             wick.addLine(to: CGPoint(x: x, y: yL))
-            context.stroke(wick, with: .color(color.opacity(0.85)), lineWidth: 1)
+            plotCtx.stroke(wick, with: .color(color.opacity(0.85)), lineWidth: 1)
 
             let bodyRect = CGRect(
                 x: x - bodyW / 2,
@@ -330,134 +390,241 @@ struct SNRZChartView: View {
                 width: bodyW,
                 height: max(abs(yC - yO), 1.5)
             )
-            context.fill(Path(bodyRect), with: .color(color))
+            plotCtx.fill(Path(bodyRect), with: .color(color))
         }
 
-        // 5. Signals
-        let visibleSignals = signals.filter { $0.time >= firstTime && $0.time <= lastTime }
+        // Current price line
+        if let last = candles.last {
+            let yLast = yForPrice(last.close)
+            if yLast >= m.mainRect.minY && yLast <= m.mainRect.maxY {
+                var line = Path()
+                line.move(to: CGPoint(x: m.plotLeft, y: yLast))
+                line.addLine(to: CGPoint(x: m.plotRight, y: yLast))
+                plotCtx.stroke(line, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 0.8, dash: [4, 3]))
+            }
+        }
+
+        // Signals
+        let firstTime = slice.first?.time ?? 0
+        let lastTime = slice.last?.time ?? 1
+        let timeSpan = max(Double(lastTime - firstTime), 1.0)
+
+        let visibleSignals = vm.signals.filter { $0.time >= firstTime && $0.time <= lastTime }
         for s in visibleSignals {
             let ratio = Double(s.time - firstTime) / timeSpan
-            let x = plotLeft + CGFloat(min(max(ratio, 0), 1)) * plotW
+            let x = m.plotLeft + CGFloat(min(max(ratio, 0), 1)) * m.plotW
             let y = yForPrice(s.entry)
 
             let badgeColor: Color = s.isBuy ? .teal : .red
-            let rect = CGRect(x: x - 22, y: y - 22, width: 44, height: 16)
-            context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(badgeColor.opacity(0.95)))
+            let rect = CGRect(x: x - 20, y: y - 22, width: 40, height: 16)
+            plotCtx.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(badgeColor.opacity(0.95)))
             let label = Text(s.isBuy ? "BUY" : "SELL")
                 .font(.system(size: 8, weight: .bold))
                 .foregroundColor(.white)
-            context.draw(label, at: CGPoint(x: x, y: y - 14), anchor: .center)
+            plotCtx.draw(label, at: CGPoint(x: x, y: y - 14), anchor: .center)
 
             var marker = Path()
             marker.move(to: CGPoint(x: x, y: y - 6))
             marker.addLine(to: CGPoint(x: x, y: y))
-            context.stroke(marker, with: .color(badgeColor), lineWidth: 1.5)
+            plotCtx.stroke(marker, with: .color(badgeColor), lineWidth: 1.5)
         }
 
-        // Latest signal Entry/SL/TP lines
-        if let latest = signals.first, latest.time >= firstTime {
+        // Latest signal SL/TP lines
+        if let latest = vm.signals.first, latest.time >= firstTime {
             let ratio = Double(latest.time - firstTime) / timeSpan
-            let xStart = plotLeft + CGFloat(min(max(ratio, 0), 1)) * plotW
-            let yE = yForPrice(latest.entry)
-            let ySL = yForPrice(latest.sl)
-            let yTP = yForPrice(latest.tp)
-
-            drawHorizontalLine(&context, from: xStart, to: plotRight, y: yE, color: .white.opacity(0.7))
-            drawHorizontalLine(&context, from: xStart, to: plotRight, y: ySL, color: .red.opacity(0.8), dash: [4, 3])
-            drawHorizontalLine(&context, from: xStart, to: plotRight, y: yTP, color: .teal.opacity(0.85), dash: [4, 3])
-
-            let entryTxt = Text(fmt(latest.entry)).font(.system(size: 8, weight: .bold)).foregroundColor(.white)
-            let slTxt = Text("SL \(fmt(latest.sl))").font(.system(size: 8, weight: .bold)).foregroundColor(.red)
-            let tpTxt = Text("TP \(fmt(latest.tp))").font(.system(size: 8, weight: .bold)).foregroundColor(.teal)
-            context.draw(entryTxt, at: CGPoint(x: plotRight + 4, y: yE), anchor: .leading)
-            context.draw(slTxt, at: CGPoint(x: plotRight + 4, y: ySL), anchor: .leading)
-            context.draw(tpTxt, at: CGPoint(x: plotRight + 4, y: yTP), anchor: .leading)
+            let xStart = m.plotLeft + CGFloat(min(max(ratio, 0), 1)) * m.plotW
+            drawDashedLine(&plotCtx, x1: xStart, x2: m.plotRight, y: yForPrice(latest.entry), color: .white.opacity(0.65))
+            drawDashedLine(&plotCtx, x1: xStart, x2: m.plotRight, y: yForPrice(latest.sl), color: .red.opacity(0.85))
+            drawDashedLine(&plotCtx, x1: xStart, x2: m.plotRight, y: yForPrice(latest.tp), color: .teal.opacity(0.85))
         }
 
-        // 6. RSI Panel
-        if showRSI && rsiH > 0 && rsiValues.count == candles.count {
-            let rsiRect = CGRect(x: plotLeft, y: mainRect.maxY + gap, width: plotW, height: rsiH)
-            context.fill(Path(rsiRect), with: .color(.white.opacity(0.04)))
+        // OHLC Legend at top-left
+        let legendCandle: Candle? = {
+            if let idx = crosshairIndex, idx >= 0, idx < total { return candles[idx] }
+            return slice.last
+        }()
+        if let c = legendCandle {
+            let diff = c.close - c.open
+            let pct = c.open != 0 ? (diff / c.open) * 100 : 0
+            let sign = diff >= 0 ? "+" : ""
+            let text = "O \(fmtPrice(c.open))  H \(fmtPrice(c.high))  L \(fmtPrice(c.low))  C \(fmtPrice(c.close))  (\(sign)\(String(format: "%.2f", pct))%)"
+            let label = Text(text)
+                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                .foregroundColor(diff >= 0 ? .white : Color(red: 0.45, green: 0.7, blue: 1.0))
+            plotCtx.draw(label, at: CGPoint(x: m.plotLeft + 6, y: m.mainRect.minY + 12), anchor: .leading)
+        }
+
+        // Crosshair vertical & selected marker
+        if let idx = crosshairIndex, idx >= leftIdx, idx <= rightIdx {
+            let local = idx - leftIdx
+            let x = m.plotLeft + (CGFloat(local) + 0.5) * barW
+            var vLine = Path()
+            vLine.move(to: CGPoint(x: x, y: m.mainRect.minY))
+            vLine.addLine(to: CGPoint(x: x, y: m.mainRect.maxY))
+            plotCtx.stroke(vLine, with: .color(.white.opacity(0.45)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+
+            if let pt = crosshairPoint {
+                let yClamped = min(max(pt.y, m.mainRect.minY), m.mainRect.maxY)
+                var hLine = Path()
+                hLine.move(to: CGPoint(x: m.plotLeft, y: yClamped))
+                hLine.addLine(to: CGPoint(x: m.plotRight, y: yClamped))
+                plotCtx.stroke(hLine, with: .color(.white.opacity(0.4)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+
+                let crossPrice = vMin + Double((m.mainRect.maxY - yClamped) / m.mainRect.height) * vRange
+                let priceRect = CGRect(x: m.plotRight + 2, y: yClamped - 9, width: m.axisW - 4, height: 18)
+                context.fill(Path(roundedRect: priceRect, cornerRadius: 4), with: .color(Color(white: 0.18)))
+                let pTxt = Text(fmtPrice(crossPrice))
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white)
+                context.draw(pTxt, at: CGPoint(x: m.plotRight + m.axisW / 2, y: yClamped), anchor: .center)
+            }
+        }
+
+        // Current price badge on axis
+        if let last = candles.last {
+            let yLast = yForPrice(last.close)
+            if yLast >= m.mainRect.minY && yLast <= m.mainRect.maxY {
+                let badgeColor: Color = last.isBullish ? .white : Color(red: 0.22, green: 0.52, blue: 1.0)
+                let rect = CGRect(x: m.plotRight + 2, y: yLast - 9, width: m.axisW - 4, height: 18)
+                context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(badgeColor))
+                let txt = Text(fmtPrice(last.close))
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(last.isBullish ? .black : .white)
+                context.draw(txt, at: CGPoint(x: m.plotRight + m.axisW / 2, y: yLast), anchor: .center)
+            }
+        }
+
+        // RSI Panel
+        if showRSI && m.rsiRect.height > 20 && vm.rsiValues.count == total {
+            var rsiCtx = context
+            rsiCtx.clip(to: Path(m.rsiRect))
+
+            rsiCtx.fill(Path(m.rsiRect), with: .color(.white.opacity(0.035)))
 
             func yForRSI(_ r: Double) -> CGFloat {
                 let clamped = min(max(r, 0), 100)
-                return rsiRect.maxY - CGFloat(clamped / 100.0) * rsiRect.height
+                return m.rsiRect.maxY - CGFloat(clamped / 100.0) * m.rsiRect.height
             }
 
+            // Overbought / Oversold zones
             let y70 = yForRSI(70)
             let y30 = yForRSI(30)
-            drawHorizontalLine(&context, from: plotLeft, to: plotRight, y: y70, color: .red.opacity(0.55), dash: [4, 3])
-            drawHorizontalLine(&context, from: plotLeft, to: plotRight, y: y30, color: .green.opacity(0.55), dash: [4, 3])
+            let overRect = CGRect(x: m.plotLeft, y: m.rsiRect.minY, width: m.plotW, height: max(y70 - m.rsiRect.minY, 0))
+            let underRect = CGRect(x: m.plotLeft, y: y30, width: m.plotW, height: max(m.rsiRect.maxY - y30, 0))
+            rsiCtx.fill(Path(overRect), with: .color(.red.opacity(0.07)))
+            rsiCtx.fill(Path(underRect), with: .color(.green.opacity(0.07)))
 
-            let t70 = Text("70").font(.system(size: 8)).foregroundColor(.red.opacity(0.8))
-            let t30 = Text("30").font(.system(size: 8)).foregroundColor(.green.opacity(0.8))
-            context.draw(t70, at: CGPoint(x: plotRight + 4, y: y70), anchor: .leading)
-            context.draw(t30, at: CGPoint(x: plotRight + 4, y: y30), anchor: .leading)
+            drawDashedLine(&rsiCtx, x1: m.plotLeft, x2: m.plotRight, y: y70, color: .red.opacity(0.55))
+            drawDashedLine(&rsiCtx, x1: m.plotLeft, x2: m.plotRight, y: y30, color: .green.opacity(0.55))
 
             var rsiPath = Path()
-            for i in startIdx...endIdx {
-                let local = i - startIdx
-                let x = plotLeft + (CGFloat(local) + 0.5) * cw
-                let y = yForRSI(rsiValues[i])
+            for i in leftIdx...rightIdx {
+                guard i < vm.rsiValues.count else { continue }
+                let local = i - leftIdx
+                let x = m.plotLeft + (CGFloat(local) + 0.5) * barW
+                let y = yForRSI(vm.rsiValues[i])
                 if local == 0 {
                     rsiPath.move(to: CGPoint(x: x, y: y))
                 } else {
                     rsiPath.addLine(to: CGPoint(x: x, y: y))
                 }
             }
-            context.stroke(rsiPath, with: .color(Color(red: 0.65, green: 0.45, blue: 1.0)), lineWidth: 1.4)
+            rsiCtx.stroke(rsiPath, with: .color(Color(red: 0.65, green: 0.45, blue: 1.0)), lineWidth: 1.4)
 
-            let currentRSI = rsiValues[endIdx]
-            let rsiTxt = Text("RSI \(String(format: "%.1f", currentRSI))")
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
+            let curRSI = vm.rsiValues[rightIdx]
+            let rsiLabel = Text("RSI \(String(format: "%.1f", curRSI))")
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .foregroundColor(.white)
-            context.draw(rsiTxt, at: CGPoint(x: rsiRect.minX + 4, y: rsiRect.minY + 8), anchor: .leading)
+            rsiCtx.draw(rsiLabel, at: CGPoint(x: m.plotLeft + 6, y: m.rsiRect.minY + 10), anchor: .leading)
+
+            // RSI axis labels
+            let t70 = Text("70").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundColor(.red.opacity(0.85))
+            let t50 = Text("50").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundColor(.gray)
+            let t30 = Text("30").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundColor(.green.opacity(0.85))
+            context.draw(t70, at: CGPoint(x: m.plotRight + 4, y: y70), anchor: .leading)
+            context.draw(t50, at: CGPoint(x: m.plotRight + 4, y: yForRSI(50)), anchor: .leading)
+            context.draw(t30, at: CGPoint(x: m.plotRight + 4, y: y30), anchor: .leading)
         }
 
-        // 7. Time Axis
-        let timeY = (showRSI && rsiH > 0) ? (mainRect.maxY + gap + rsiH + 6) : (mainRect.maxY + 6)
+        // Time axis
         let df = DateFormatter()
-        df.dateFormat = "HH:mm"
-        if let first = slice.first, let last = slice.last {
-            let mid = slice[slice.count / 2]
-            let t1 = Text(df.string(from: Date(timeIntervalSince1970: Double(first.time) / 1000)))
-                .font(.system(size: 8)).foregroundColor(.gray)
-            let t2 = Text(df.string(from: Date(timeIntervalSince1970: Double(mid.time) / 1000)))
-                .font(.system(size: 8)).foregroundColor(.gray)
-            let t3 = Text(df.string(from: Date(timeIntervalSince1970: Double(last.time) / 1000)))
-                .font(.system(size: 8)).foregroundColor(.gray)
-            context.draw(t1, at: CGPoint(x: plotLeft + 4, y: timeY), anchor: .leading)
-            context.draw(t2, at: CGPoint(x: plotLeft + plotW / 2, y: timeY), anchor: .center)
-            context.draw(t3, at: CGPoint(x: plotRight - 4, y: timeY), anchor: .trailing)
+        let firstTime = slice.first?.time ?? 0
+        let lastTime = slice.last?.time ?? 1
+        let spanDays = Double(lastTime - firstTime) / 86_400_000.0
+        if vm.selectedTimeframe.seconds >= 86400 {
+            df.dateFormat = "MM/dd"
+        } else if spanDays > 2.0 {
+            df.dateFormat = "MM/dd HH:mm"
+        } else {
+            df.dateFormat = "HH:mm"
         }
 
-        // 8. Crosshair for selected candle
-        if let sel = selectedIdx, sel >= startIdx, sel <= endIdx {
-            let local = sel - startIdx
-            let x = plotLeft + (CGFloat(local) + 0.5) * cw
-            var vLine = Path()
-            vLine.move(to: CGPoint(x: x, y: mainRect.minY))
-            vLine.addLine(to: CGPoint(x: x, y: mainRect.maxY))
-            context.stroke(vLine, with: .color(.white.opacity(0.4)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+        let timeY = (showRSI ? m.rsiRect.maxY : m.mainRect.maxY) + 14
+        let tickCount = 4
+        for i in 0...tickCount {
+            let ratio = CGFloat(i) / CGFloat(tickCount)
+            let idx = leftIdx + Int(ratio * CGFloat(sliceCount - 1))
+            guard idx >= 0 && idx < total else { continue }
+            let t = candles[idx].time
+            let x = m.plotLeft + ratio * m.plotW
+            let str = df.string(from: Date(timeIntervalSince1970: Double(t) / 1000))
+            let txt = Text(str).font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundColor(.gray)
+            let anchor: UnitPoint = i == 0 ? .leading : (i == tickCount ? .trailing : .center)
+            context.draw(txt, at: CGPoint(x: x, y: timeY), anchor: anchor)
+        }
 
-            let c = candles[sel]
-            let yC = yForPrice(c.close)
-            drawHorizontalLine(&context, from: plotLeft, to: plotRight, y: yC, color: .white.opacity(0.35), dash: [3, 3])
-            context.fill(Path(ellipseIn: CGRect(x: x - 3, y: yC - 3, width: 6, height: 6)), with: .color(.yellow))
+        // Crosshair time badge
+        if let idx = crosshairIndex, idx >= leftIdx, idx <= rightIdx {
+            let local = idx - leftIdx
+            let x = m.plotLeft + (CGFloat(local) + 0.5) * barW
+            let t = candles[idx].time
+            let str = df.string(from: Date(timeIntervalSince1970: Double(t) / 1000))
+            let badge = CGRect(x: x - 30, y: timeY - 9, width: 60, height: 16)
+            context.fill(Path(roundedRect: badge, cornerRadius: 4), with: .color(Color(white: 0.18)))
+            let txt = Text(str).font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(.white)
+            context.draw(txt, at: CGPoint(x: x, y: timeY - 1), anchor: .center)
         }
     }
 
-    private func drawHorizontalLine(
-        _ context: inout GraphicsContext,
-        from x1: CGFloat,
-        to x2: CGFloat,
-        y: CGFloat,
-        color: Color,
-        dash: [CGFloat] = []
-    ) {
+    private func drawDashedLine(_ ctx: inout GraphicsContext, x1: CGFloat, x2: CGFloat, y: CGFloat, color: Color) {
         var p = Path()
         p.move(to: CGPoint(x: x1, y: y))
         p.addLine(to: CGPoint(x: x2, y: y))
-        context.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: 1, dash: dash))
+        ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: 0.9, dash: [4, 3]))
+    }
+
+    private func fmtPrice(_ p: Double) -> String {
+        String(format: "%.2f", p)
+    }
+}
+
+// MARK: - Metrics Helper
+
+private struct ChartMetrics {
+    let size: CGSize
+    let axisW: CGFloat = 64
+    let plotLeft: CGFloat = 6
+    let timeAxisH: CGFloat = 24
+    let mainRect: CGRect
+    let rsiRect: CGRect
+    let plotRight: CGFloat
+    let plotW: CGFloat
+    let barWidth: CGFloat
+
+    init(size: CGSize, showRSI: Bool) {
+        self.size = size
+        self.plotRight = max(size.width - axisW, plotLeft + 10)
+        self.plotW = max(plotRight - plotLeft, 10)
+
+        let rsiH: CGFloat = showRSI ? min(max(size.height * 0.22, 86), 130) : 0
+        let gap: CGFloat = showRSI ? 8 : 0
+        let topPad: CGFloat = 8
+        let mainH = max(size.height - topPad - timeAxisH - rsiH - gap, 120)
+
+        self.mainRect = CGRect(x: plotLeft, y: topPad, width: plotW, height: mainH)
+        self.rsiRect = showRSI
+            ? CGRect(x: plotLeft, y: mainRect.maxY + gap, width: plotW, height: rsiH)
+            : .zero
+        self.barWidth = plotW / 80.0 // updated dynamically in drawing, used only as base for gestures
     }
 }
