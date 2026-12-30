@@ -226,7 +226,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
                     size: 1
                 )
             }
-            markers.setMarkers(data: markerData)
+            markers.setMarkers(newMarkers: markerData)
 
             // نوێکردنەوەی ھێڵەکانی Entry/SL/TP بۆ دوایین سیگنال
             updateSignalPriceLines(series: series, latestSignal: signals.first)
