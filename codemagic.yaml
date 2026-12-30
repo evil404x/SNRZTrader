@@ -1,1 +1,33 @@
-
+workflows:
+  ios-unsigned:
+    name: SNRZTrader Unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: xcodegen generate
+      - name: Build unsigned iPhone app
+        script: |
+          xcodebuild \
+            -project SNRZTrader.xcodeproj \
+            -scheme SNRZTrader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+      - name: Package unsigned IPA
+        script: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/SNRZTrader.app"
+          mkdir -p build/unsigned-ipa/Payload
+          ditto "$APP_PATH" build/unsigned-ipa/Payload/SNRZTrader.app
+          (cd build/unsigned-ipa && /usr/bin/zip -qry ../SNRZTrader-unsigned.ipa Payload)
+    artifacts:
+      - build/SNRZTrader-unsigned.ipa
