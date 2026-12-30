@@ -18,7 +18,7 @@ final class MarketDataService {
     private let baseURL = "https://api.twelvedata.com"
 
     func fetchCandles(symbol: String, interval: String,
-                      outputsize: Int = 250) async throws -> [Candle] {
+                      outputsize: Int = 300) async throws -> [Candle] {
         let apiKey = UserDefaults.standard.string(forKey: "apiKey") ?? ""
         guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MarketDataError.missingAPIKey
@@ -66,48 +66,69 @@ final class MarketDataService {
             )
         }.sorted { $0.time < $1.time }
 
-        guard candles.count >= 20 else { throw MarketDataError.noData }
+        guard candles.count >= 25 else { throw MarketDataError.noData }
         return candles
     }
 
-    /// داتای نموونەیی (Demo) بۆ ئەوەی چارت و زۆنەکان بەبێ API Key کار بکەن
     static func generateDemoData() -> (m30: [Candle], h1: [Candle]) {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        var m30: [Candle] = []
-        var h1: [Candle] = []
-        let basePrice = 4320.0
+        let basePrice = 4335.0
+        var seed: UInt64 = 42424242
 
-        var seed: UInt64 = 987654321
         func rand() -> Double {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            let v = Double((seed >> 33) & 0xFFFFFF) / Double(0xFFFFFF)
-            return v - 0.5
+            return Double((seed >> 33) & 0xFFFFFF) / Double(0xFFFFFF) - 0.5
         }
 
-        for i in 0..<320 {
-            let t = now - Int64(320 - i) * 1800_000
-            let phase = Double(i) / 320.0
-            let wave = sin(phase * .pi * 10) * 24.0 + sin(phase * .pi * 24) * 8.0
-            let drift = sin(phase * .pi * 4) * 30.0
-            let mid = basePrice + wave + drift
-            let open = mid + rand() * 2.0
-            let close = mid + (sin(phase * .pi * 20) > 0 ? 3.5 : -3.5) + rand() * 1.5
-            let high = max(open, close) + abs(rand()) * 3.0 + 1.0
-            let low = min(open, close) - abs(rand()) * 3.0 - 1.0
-            m30.append(Candle(time: t, open: open, high: high, low: low, close: close))
+        // M30: 360 کاندڵ
+        var m30: [Candle] = []
+        for i in 0..<360 {
+            let t = now - Int64(360 - i) * 1800_000
+            let trend = 26.0 * sin(Double(i) * 0.032) + 12.0 * sin(Double(i) * 0.011)
+            let mid = basePrice + trend
+            let open = mid + rand() * 0.8
+
+            // هەر 18 کاندڵ جارێک کاندڵی مۆمێنتەم دروست بکە
+            if i % 18 == 5 {
+                let dir: Double = sin(Double(i) * 0.032) >= 0 ? 1 : -1
+                let body = 2.2 + abs(rand()) * 1.5
+                let close = open + dir * body
+                let high = max(open, close) + body * 0.04
+                let low = min(open, close) - body * 0.04
+                m30.append(Candle(time: t, open: open, high: high, low: low, close: close))
+            } else {
+                let body = (rand() * 1.4) + (sin(Double(i) * 0.05) > 0 ? 0.8 : -0.8)
+                let close = open + body
+                let wickUp = 0.25 + abs(rand()) * 0.7
+                let wickDn = 0.25 + abs(rand()) * 0.7
+                let high = max(open, close) + wickUp
+                let low = min(open, close) - wickDn
+                m30.append(Candle(time: t, open: open, high: high, low: low, close: close))
+            }
         }
 
-        for i in 0..<180 {
-            let t = now - Int64(180 - i) * 3600_000
-            let phase = Double(i) / 180.0
-            let wave = sin(phase * .pi * 10) * 30.0 + sin(phase * .pi * 22) * 10.0
-            let drift = sin(phase * .pi * 4) * 32.0
-            let mid = basePrice + wave + drift
-            let open = mid + rand() * 3.0
-            let close = mid + (sin(phase * .pi * 18) > 0 ? 5.0 : -5.0) + rand() * 2.0
-            let high = max(open, close) + abs(rand()) * 5.0 + 2.0
-            let low = min(open, close) - abs(rand()) * 5.0 - 2.0
-            h1.append(Candle(time: t, open: open, high: high, low: low, close: close))
+        // H1: 200 کاندڵ
+        var h1: [Candle] = []
+        for i in 0..<200 {
+            let t = now - Int64(200 - i) * 3600_000
+            let trend = 34.0 * sin(Double(i) * 0.055) + 14.0 * sin(Double(i) * 0.02)
+            let mid = basePrice + trend
+            let open = mid + rand() * 1.5
+
+            if i % 14 == 4 {
+                let dir: Double = sin(Double(i) * 0.055) >= 0 ? 1 : -1
+                let body = 4.0 + abs(rand()) * 2.0
+                let close = open + dir * body
+                let high = max(open, close) + body * 0.04
+                let low = min(open, close) - body * 0.04
+                h1.append(Candle(time: t, open: open, high: high, low: low, close: close))
+            } else {
+                let body = rand() * 3.0 + (sin(Double(i) * 0.07) > 0 ? 1.5 : -1.5)
+                let close = open + body
+                let high = max(open, close) + 0.8 + abs(rand()) * 1.8
+                let low = min(open, close) - 0.8 - abs(rand()) * 1.8
+                h1.append(Candle(time: t, open: open, high: high, low: low, close: close))
+            }
         }
 
         return (m30, h1)
