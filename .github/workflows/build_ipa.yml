@@ -1,0 +1,73 @@
+name: Build Unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.2.app
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Create project.yml
+        run: |
+          cat > project.yml <<'EOF'
+          name: SNRZTrader
+          options:
+            bundleIdPrefix: com.snrz
+            deploymentTarget:
+              iOS: "16.0"
+          targets:
+            SNRZTrader:
+              type: application
+              platform: iOS
+              sources:
+                - path: .
+                  excludes:
+                    - ".github"
+                    - "codemagic.yaml"
+                    - "project.yml"
+              settings:
+                base:
+                  INFOPLIST_FILE: Info.plist
+                  PRODUCT_BUNDLE_IDENTIFIER: com.snrz.trader
+                  GENERATE_INFOPLIST_FILE: NO
+          EOF
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Archive
+        run: |
+          xcodebuild archive \
+            -project SNRZTrader.xcodeproj \
+            -scheme SNRZTrader \
+            -sdk iphoneos \
+            -configuration Release \
+            -archivePath $RUNNER_TEMP/SNRZTrader.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS=""
+
+      - name: Make IPA
+        run: |
+          mkdir -p Payload
+          cp -r $RUNNER_TEMP/SNRZTrader.xcarchive/Products/Applications/*.app Payload/
+          zip -r SNRZTrader.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SNRZTrader-ipa
+          path: SNRZTrader.ipa
