@@ -1,6 +1,9 @@
 import SwiftUI
 import LightweightCharts
 
+// چارەسەری کێشەی LayoutOptions لەگەڵ SwiftUI
+typealias LWLayoutOptions = LightweightCharts.LayoutOptions
+
 @MainActor
 struct TradingViewChartView: View {
     @EnvironmentObject var vm: TradingViewModel
@@ -98,8 +101,8 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> LightweightCharts {
         let chart = LightweightCharts()
 
-        // ✅ LayoutOptions ی پاکێجەکە (نەک یەکەی SwiftUI)
-        var layout = LightweightCharts.LayoutOptions()
+        // ✅ LayoutOptionsـی پاکێجەکە (نەک یەکەی SwiftUI)
+        var layout = LWLayoutOptions()
         layout.background = .solid(color: "#000000")
         layout.textColor = "#9CA3AF"
         layout.attributionLogo = true
