@@ -11,8 +11,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> LightweightCharts {
         let chart = LightweightCharts()
 
-        // ✅ چارەسەر 1: بەکارهێنانی LightweightCharts.LayoutOptions
-        // ناوی تەواوی پاکێجەکە بەکارهاتووە بۆ ئەوەی لەگەڵ LayoutOptions ی SwiftUI تێکەڵ نەبێت
+        // ✅ LayoutOptions ی پاکێجەکە (نەک یەکەی SwiftUI)
         var layout = LightweightCharts.LayoutOptions()
         layout.background = .solid(color: "#000000")
         layout.textColor = "#9CA3AF"
@@ -50,7 +49,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
 
         let series = chart.addCandlestickSeries(options: candleOptions)
 
-        // ✅ چارەسەر 2: Markers Plugin بە APIـی نوێ
+        // ✅ Markers Plugin بە APIـی نوێ
         let markersPlugin = series.createMarkersPlugin(
             data: [],
             options: SeriesMarkersOptions(active: true, autoScale: true)
@@ -77,7 +76,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
     final class Coordinator {
         var chart: LightweightCharts?
         var candleSeries: CandlestickSeries?
-        // ✅ چارەسەر 3: جۆری جێنەریکی SeriesMarkersPlugin
+        // ✅ جۆری جێنەریکی SeriesMarkersPlugin
         var markersPlugin: SeriesMarkersPlugin<CandlestickSeries>?
 
         private var lastCandleCount: Int = 0
@@ -95,7 +94,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             guard let chart = chart, let series = candleSeries, let markers = markersPlugin else { return }
             guard !candles.isEmpty else { return }
 
-            // ✅ چارەسەر 4: .utcTimestamp لەجیاتی .timestamp
+            // ✅ .utcTimestamp لەجیاتی .timestamp
             let data: [CandlestickData] = candles.map { c in
                 CandlestickData(
                     time: .utcTimestamp(Int(c.time / 1000)),
@@ -124,7 +123,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             lastFirstTime = candles.first?.time ?? 0
             lastLastTime = candles.last?.time ?? 0
 
-            // ✅ نوێکردنەوەی مارکەرەکان بە APIـی نوێ
+            // ✅ نوێکردنەوەی مارکەرەکان
             let markerData: [SeriesMarker] = signals.map { s in
                 SeriesMarker(
                     time: .utcTimestamp(Int(s.time / 1000)),
@@ -142,7 +141,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         private func updateSignalPriceLines(series: CandlestickSeries, latestSignal: Signal?) {
             if let latest = latestSignal {
                 if latest.time != lastSignalTime {
-                    // ✅ چارەسەر 5: removePriceLine بە لیبڵی line:
+                    // ✅ removePriceLine بە لیبڵی line:
                     if let l = slPriceLine { series.removePriceLine(line: l) }
                     if let l = tpPriceLine { series.removePriceLine(line: l) }
                     if let l = entryPriceLine { series.removePriceLine(line: l) }
@@ -167,7 +166,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         private func createPriceLine(series: CandlestickSeries, price: Double, color: String, title: String) -> PriceLine {
             var options = PriceLineOptions()
             options.price = price
-            // ✅ چارەسەر 6: ChartColor بۆ ڕەنگ
+            // ✅ ChartColor بۆ ڕەنگ
             options.color = ChartColor(stringLiteral: color)
             options.lineWidth = .one
             options.lineStyle = .dashed
