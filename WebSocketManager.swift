@@ -2,45 +2,133 @@ import Foundation
 
 final class WebSocketManager: NSObject, URLSessionWebSocketDelegate {
     private var task: URLSessionWebSocketTask?
-    private var onMessage: ((Candle) -> Void)?
-    private let apiKey = "YOUR_TWELVEDATA_API_KEY"
+    private var session: URLSession?
+    private let symbol: String
+    private let apiKey: String
+    private var isReceiving = false
 
-    func connect(symbols: [String], onMessage: @escaping (Candle) -> Void) {
-        self.onMessage = onMessage
-        let url = URL(string: "wss://ws.twelvedata.com/v1/quotes/price?apikey=\(apiKey)")!
-        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
-        task = session.webSocketTask(with: url)
-        task?.resume()
-        subscribe(symbols: symbols)
-        receiveLoop()
+    var onTick: ((Double, Int64) -> Void)?
+    var onStateChange: ((Bool) -> Void)?
+
+    private(set) var connected: Bool = false
+
+    init(symbol: String, apiKey: String) {
+        self.symbol = symbol
+        self.apiKey = apiKey
+        super.init()
     }
 
-    private func subscribe(symbols: [String]) {
+    func connect() {
+        disconnect()
+        guard !apiKey.isEmpty else {
+            onStateChange?(false)
+            return
+        }
+        var comps = URLComponents(string: "wss://ws.twelvedata.com/v1/quotes/price")!
+        comps.queryItems = [.init(name: "apikey", value: apiKey)]
+        guard let url = comps.url else {
+            onStateChange?(false)
+            return
+        }
+
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 30
+        session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        task = session?.webSocketTask(with: url)
+        task?.resume()
+        isReceiving = true
+        receiveLoop()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            self?.sendSubscribe()
+        }
+    }
+
+    private func sendSubscribe() {
+        guard let task = task else { return }
         let payload: [String: Any] = [
             "action": "subscribe",
-            "params": ["symbols": symbols.joined(separator: ",")]
+            "params": ["symbols": symbol]
         ]
         if let data = try? JSONSerialization.data(withJSONObject: payload),
            let str = String(data: data, encoding: .utf8) {
-            task?.send(.string(str)) { _ in }
+            task.send(.string(str)) { _ in }
         }
     }
 
     private func receiveLoop() {
-        task?.receive { [weak self] result in
-            guard let self = self else { return }
-            if case .success(.string(let s)) = result,
-               let data = s.data(using: .utf8),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let price = json["price"] as? Double,
-               let ts = json["timestamp"] as? Int64 {
-                let c = Candle(time: ts * 1000, open: price,
-                               high: price, low: price, close: price)
-                self.onMessage?(c)
+        guard isReceiving, let task = task else { return }
+        task.receive { [weak self] result in
+            guard let self = self, self.isReceiving else { return }
+            switch result {
+            case .success(let message):
+                switch message {
+                case .string(let s):
+                    self.handleMessage(s)
+                case .data(let d):
+                    if let s = String(data: d, encoding: .utf8) {
+                        self.handleMessage(s)
+                    }
+                @unknown default:
+                    break
+                }
+                self.receiveLoop()
+            case .failure:
+                self.connected = false
+                self.onStateChange?(false)
+                self.isReceiving = false
             }
-            self.receiveLoop()
         }
     }
 
-    func disconnect() { task?.cancel(with: .goingAway, reason: nil) }
+    private func handleMessage(_ text: String) {
+        guard let data = text.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+
+        let event = (json["event"] as? String)?.lowercased() ?? ""
+        if event == "price" {
+            if let price = (json["price"] as? NSNumber)?.doubleValue {
+                let tsSec: Double
+                if let tsNum = json["timestamp"] as? NSNumber {
+                    tsSec = tsNum.doubleValue
+                } else {
+                    tsSec = Date().timeIntervalSince1970
+                }
+                let tsMs = Int64(tsSec * 1000)
+                if !connected {
+                    connected = true
+                    onStateChange?(true)
+                }
+                onTick?(price, tsMs)
+            }
+        } else if event == "error" || (json["status"] as? String)?.lowercased() == "error" {
+            connected = false
+            onStateChange?(false)
+            disconnect()
+        }
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
+        sendSubscribe()
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        connected = false
+        isReceiving = false
+        onStateChange?(false)
+    }
+
+    func disconnect() {
+        isReceiving = false
+        connected = false
+        task?.cancel(with: .goingAway, reason: nil)
+        task = nil
+        session?.invalidateAndCancel()
+        session = nil
+    }
+
+    deinit {
+        disconnect()
+    }
 }
