@@ -3,6 +3,10 @@ import Foundation
 final class SNRZConfirmationEngine {
     let highImpactNews = ["FOMC", "NFP", "CPI", "PPI", "PMI", "Unemployment Claims"]
 
+    var requireRSI: Bool = true
+    var requireMomentum: Bool = true
+    var requireNews: Bool = true
+
     func isRSIValid(rsi: Double, direction: Int) -> Bool {
         return direction == 1 ? rsi <= 40 : rsi >= 60
     }
@@ -25,11 +29,10 @@ final class SNRZConfirmationEngine {
     func confirm(signal: Signal, lowerTFCandle: Candle,
                  rsi: Double, htfDir: Int,
                  newsSafe: Bool) -> Bool {
-        guard newsSafe else { return false }
-        guard isRSIValid(rsi: rsi, direction: signal.direction) else { return false }
-        guard isMomentumCandle(lowerTFCandle, direction: signal.direction) else { return false }
-        guard isHTFAligned(baseTF: .h1, htfZoneDir: htfDir,
-                           signalDir: signal.direction) else { return false }
+        if requireNews && !newsSafe { return false }
+        if requireRSI && !isRSIValid(rsi: rsi, direction: signal.direction) { return false }
+        if requireMomentum && !isMomentumCandle(lowerTFCandle, direction: signal.direction) { return false }
+        guard isHTFAligned(baseTF: .h1, htfZoneDir: htfDir, signalDir: signal.direction) else { return false }
         return true
     }
 }
