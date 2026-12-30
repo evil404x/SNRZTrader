@@ -29,6 +29,24 @@ struct SettingsView: View {
                     Toggle("فیلتەری هەواڵی گرنگ", isOn: $requireNews)
                 }
 
+                Section("Live") {
+                    HStack {
+                        Text("دۆخ")
+                        Spacer()
+                        Text(vm.feedSource).foregroundColor(.gray)
+                    }
+                    HStack {
+                        Text("نرخی ئێستا")
+                        Spacer()
+                        Text(String(format: "%.2f", vm.livePrice)).font(.system(.body, design: .monospaced))
+                    }
+                    HStack {
+                        Text("کاتی داخرانی کاندڵ")
+                        Spacer()
+                        Text("\(vm.secondsToCandleClose) چرکە").foregroundColor(.gray)
+                    }
+                }
+
                 Section {
                     Button {
                         vm.reload()
@@ -42,9 +60,7 @@ struct SettingsView: View {
                 }
 
                 Section("دۆخ") {
-                    Text(vm.statusMessage)
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                    Text(vm.statusMessage).font(.caption).foregroundColor(.gray)
                 }
 
                 Section("خشتەی PDF") {
@@ -54,11 +70,10 @@ struct SettingsView: View {
                 }
 
                 Section("هەواڵی گرنگ") {
-                    Text("FOMC · NFP · CPI · PPI · PMI · Unemployment Claims")
-                        .font(.caption)
+                    Text("FOMC · NFP · CPI · PPI · PMI · Unemployment Claims").font(.caption)
                 }
 
-                Section("پارامیتەرەکان") {
+                Section("پارامیتەرکان") {
                     Text("ATR Period: 14")
                     Text("RSI Period: 14")
                     Text("RSI Threshold: 30 / 70")
