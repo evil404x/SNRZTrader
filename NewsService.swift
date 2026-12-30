@@ -1,6 +1,6 @@
 import Foundation
 
-final class NewsService {
+struct NewsService: Sendable {
     func fetchUpcomingNews() async throws -> [NewsEvent] {
         return [
             NewsEvent(title: "FOMC Statement", impact: "High",
