@@ -1,0 +1,33 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @AppStorage("symbol") var symbol = "XAU/USD"
+    @AppStorage("apiKey") var apiKey = ""
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("بازاڕ") {
+                    TextField("Symbol", text: $symbol)
+                    SecureField("API Key (TwelveData)", text: $apiKey)
+                }
+                Section("خشتەی PDF") {
+                    Text("H4 → 30M (Skip H1)")
+                    Text("H1 → 15M (Skip 30M)")
+                    Text("M30 → 5M (Skip 15M)")
+                }
+                Section("هەواڵی گرنگ") {
+                    Text("FOMC · NFP · CPI · PPI · PMI · Unemployment Claims")
+                        .font(.caption)
+                }
+                Section("پارامیتەرەکان") {
+                    Text("ATR Period: 14")
+                    Text("RSI Period: 14")
+                    Text("RSI Threshold: 30 / 70")
+                    Text("Risk:Reward: 2.0")
+                }
+            }
+            .navigationTitle("ڕێکخستن")
+        }
+    }
+}
