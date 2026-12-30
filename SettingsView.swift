@@ -73,11 +73,20 @@ struct SettingsView: View {
                     Text("FOMC · NFP · CPI · PPI · PMI · Unemployment Claims").font(.caption)
                 }
 
-                Section("پارامیتەرکان") {
+                Section("پارامیتەرەکان") {
                     Text("ATR Period: 14")
                     Text("RSI Period: 14")
                     Text("RSI Threshold: 30 / 70")
                     Text("Risk:Reward: 2.0")
+                }
+
+                // 🔽 ناساندنی TradingView (مەرجی مۆڵەتی Apache 2.0)
+                Section("ناساندن / Attribution") {
+                    Text("چارتەکە بە هێزی TradingView Lightweight Charts™ دروستکراوە.")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                    Link("tradingview.com", destination: URL(string: "https://www.tradingview.com/")!)
+                        .font(.caption)
                 }
             }
             .navigationTitle("ڕێکخستن")
