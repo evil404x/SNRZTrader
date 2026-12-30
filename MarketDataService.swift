@@ -110,6 +110,95 @@ struct MarketDataService: Sendable {
         }
         throw MarketDataError.noData
     }
+
+    // MARK: - Demo Data
+
+    static func generateDemoData() -> (m30: [Candle], h1: [Candle]) {
+        (generateDemoCandles(for: .m30), generateDemoCandles(for: .h1))
+    }
+
+    static func generateDemoCandles(
+        for tf: Timeframe,
+        endTimeMs: Int64? = nil,
+        endPrice: Double? = nil,
+        count: Int = 360
+    ) -> [Candle] {
+        let nowMs = endTimeMs ?? Int64(Date().timeIntervalSince1970 * 1000)
+        let stepMs = Int64(tf.seconds) * 1000
+        let basePrice = endPrice ?? 4335.0
+        var seed: UInt64 = UInt64(tf.seconds) &* 987654321 &+ UInt64(abs(nowMs % 1_000_000)) &+ 42424242
+
+        func rand() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double((seed >> 33) & 0xFFFFFF) / Double(0xFFFFFF) - 0.5
+        }
+
+        let scale: Double
+        switch tf {
+        case .m1: scale = 0.30
+        case .m5: scale = 0.55
+        case .m15: scale = 0.8
+        case .m30: scale = 1.0
+        case .h1: scale = 1.8
+        case .h4: scale = 3.5
+        case .d1: scale = 7.0
+        case .w1: scale = 12.0
+        }
+
+        let lastBucket = (nowMs / stepMs) * stepMs
+        var temp: [Candle] = []
+        temp.reserveCapacity(count)
+        var price = basePrice
+
+        for i in 0..<count {
+            let bucketTime = lastBucket - Int64(count - 1 - i) * stepMs
+            let phase = Double(i) / Double(max(count - 1, 1))
+            let open = price
+            let bodyMove = rand() * 2.2 * scale + (sin(phase * .pi * 16) >= 0 ? 0.6 : -0.6) * scale
+            let close = open + bodyMove
+            let wickUp = (0.2 + abs(rand()) * 0.8) * scale
+            let wickDn = (0.2 + abs(rand()) * 0.8) * scale
+            let high = max(open, close) + wickUp
+            let low = min(open, close) - wickDn
+            temp.append(Candle(time: bucketTime, open: open, high: high, low: low, close: close))
+            price = close
+        }
+
+        var candles: [Candle] = []
+        if let lastClose = temp.last?.close {
+            let delta = basePrice - lastClose
+            candles = temp.map { c in
+                Candle(
+                    time: c.time,
+                    open: c.open + delta,
+                    high: c.high + delta,
+                    low: c.low + delta,
+                    close: c.close + delta
+                )
+            }
+        } else {
+            candles = temp
+        }
+
+        if !candles.isEmpty {
+            let last = candles.removeLast()
+            let open = last.open
+            let close = basePrice
+            let high = max(last.high, max(open, close)) + 0.15 * scale
+            let low = min(last.low, min(open, close)) - 0.15 * scale
+            candles.append(Candle(time: lastBucket, open: open, high: high, low: low, close: close))
+        }
+        return candles
+    }
 }
 
-// ... (Demo data generators و TDResponse و TDValue وەک خۆیان بمێننەوە)
+private struct TDResponse: Codable {
+    let values: [TDValue]?
+    let status: String?
+    let message: String?
+}
+
+private struct TDValue: Codable {
+    let datetime: String
+    let open: String, high: String, low: String, close: String
+}
