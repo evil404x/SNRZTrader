@@ -3,7 +3,6 @@ import SwiftUI
 struct SNRZChartView: View {
     @EnvironmentObject var vm: TradingViewModel
 
-    // View state
     @State private var visibleBars: CGFloat = 85
     @State private var panBars: CGFloat = 0
     @State private var priceOffset: CGFloat = 0
@@ -98,7 +97,6 @@ struct SNRZChartView: View {
             .padding(.horizontal, 10)
             .padding(.top, 8)
 
-            // Timeframe selector
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Timeframe.allCases) { tf in
@@ -185,7 +183,6 @@ struct SNRZChartView: View {
                 let newOffset = (dragStartPriceOffset ?? 0) + value.translation.height / max(m.mainRect.height, 1)
                 priceOffset = min(max(newOffset, -0.8), 0.8)
 
-                // Crosshair
                 let loc = value.location
                 crosshairPoint = loc
                 if loc.x >= m.plotLeft && loc.x <= m.plotRight &&
@@ -205,10 +202,8 @@ struct SNRZChartView: View {
                 dragStartPan = nil
                 dragStartPriceOffset = nil
 
-                if !wasTap {
-                    return
-                }
-                // Tap behavior
+                if !wasTap { return }
+
                 let loc = value.location
                 let total = vm.chartCandles.count
                 guard total > 0 else { return }
@@ -279,7 +274,6 @@ struct SNRZChartView: View {
         let sliceCount = slice.count
         let barW = m.plotW / CGFloat(max(sliceCount, 1))
 
-        // Price range from visible candles
         let maxP = slice.map(\.high).max() ?? 1
         let minP = slice.map(\.low).min() ?? 0
         let pad = max((maxP - minP) * 0.08, 0.5)
@@ -297,10 +291,9 @@ struct SNRZChartView: View {
             m.mainRect.maxY - CGFloat((p - vMin) / vRange) * m.mainRect.height
         }
 
-        // Background
         context.fill(Path(CGRect(origin: .zero, size: m.size)), with: .color(.black))
 
-        // Grid & Price axis
+        // Grid & Price Axis
         for i in 0...5 {
             let p = vMin + vRange * Double(i) / 5.0
             let y = yForPrice(p)
@@ -315,11 +308,10 @@ struct SNRZChartView: View {
             context.draw(label, at: CGPoint(x: m.plotRight + 4, y: y), anchor: .leading)
         }
 
-        // Main plot clipped
         var plotCtx = context
         plotCtx.clip(to: Path(m.mainRect))
 
-        // Vertical grid lines
+        // Vertical Grid
         let gridStep = max(1, sliceCount / 5)
         for i in stride(from: 0, to: sliceCount, by: gridStep) {
             let x = m.plotLeft + (CGFloat(i) + 0.5) * barW
@@ -329,15 +321,16 @@ struct SNRZChartView: View {
             plotCtx.stroke(line, with: .color(.white.opacity(0.06)), lineWidth: 0.6)
         }
 
+        // Time range variables (یەک جار دیاری دەکرێن)
+        let sliceFirstTime = slice.first?.time ?? 0
+        let sliceLastTime = slice.last?.time ?? 1
+        let sliceTimeSpan = max(Double(sliceLastTime - sliceFirstTime), 1.0)
+
         // Zones
         if showZones {
-            let firstTime = slice.first?.time ?? 0
-            let lastTime = slice.last?.time ?? 1
-            let timeSpan = max(Double(lastTime - firstTime), 1.0)
-
             for z in vm.zones where !z.dead {
                 guard z.top >= vMin && z.bot <= vMax else { continue }
-                if z.born > lastTime && z.state.rawValue < 2 { continue }
+                if z.born > sliceLastTime && z.state.rawValue < 2 { continue }
 
                 let zTop = min(z.top, vMax)
                 let zBot = max(z.bot, vMin)
@@ -345,10 +338,10 @@ struct SNRZChartView: View {
                 let yBot = yForPrice(zBot)
 
                 let xLeft: CGFloat
-                if z.born <= firstTime {
+                if z.born <= sliceFirstTime {
                     xLeft = m.plotLeft
                 } else {
-                    let ratio = Double(z.born - firstTime) / timeSpan
+                    let ratio = Double(z.born - sliceFirstTime) / sliceTimeSpan
                     xLeft = m.plotLeft + CGFloat(min(max(ratio, 0), 1)) * m.plotW
                 }
 
@@ -393,7 +386,7 @@ struct SNRZChartView: View {
             plotCtx.fill(Path(bodyRect), with: .color(color))
         }
 
-        // Current price line
+        // Current Price Line
         if let last = candles.last {
             let yLast = yForPrice(last.close)
             if yLast >= m.mainRect.minY && yLast <= m.mainRect.maxY {
@@ -405,13 +398,9 @@ struct SNRZChartView: View {
         }
 
         // Signals
-        let firstTime = slice.first?.time ?? 0
-        let lastTime = slice.last?.time ?? 1
-        let timeSpan = max(Double(lastTime - firstTime), 1.0)
-
-        let visibleSignals = vm.signals.filter { $0.time >= firstTime && $0.time <= lastTime }
+        let visibleSignals = vm.signals.filter { $0.time >= sliceFirstTime && $0.time <= sliceLastTime }
         for s in visibleSignals {
-            let ratio = Double(s.time - firstTime) / timeSpan
+            let ratio = Double(s.time - sliceFirstTime) / sliceTimeSpan
             let x = m.plotLeft + CGFloat(min(max(ratio, 0), 1)) * m.plotW
             let y = yForPrice(s.entry)
 
@@ -429,16 +418,16 @@ struct SNRZChartView: View {
             plotCtx.stroke(marker, with: .color(badgeColor), lineWidth: 1.5)
         }
 
-        // Latest signal SL/TP lines
-        if let latest = vm.signals.first, latest.time >= firstTime {
-            let ratio = Double(latest.time - firstTime) / timeSpan
+        // Latest signal lines
+        if let latest = vm.signals.first, latest.time >= sliceFirstTime {
+            let ratio = Double(latest.time - sliceFirstTime) / sliceTimeSpan
             let xStart = m.plotLeft + CGFloat(min(max(ratio, 0), 1)) * m.plotW
             drawDashedLine(&plotCtx, x1: xStart, x2: m.plotRight, y: yForPrice(latest.entry), color: .white.opacity(0.65))
             drawDashedLine(&plotCtx, x1: xStart, x2: m.plotRight, y: yForPrice(latest.sl), color: .red.opacity(0.85))
             drawDashedLine(&plotCtx, x1: xStart, x2: m.plotRight, y: yForPrice(latest.tp), color: .teal.opacity(0.85))
         }
 
-        // OHLC Legend at top-left
+        // OHLC Legend
         let legendCandle: Candle? = {
             if let idx = crosshairIndex, idx >= 0, idx < total { return candles[idx] }
             return slice.last
@@ -454,7 +443,7 @@ struct SNRZChartView: View {
             plotCtx.draw(label, at: CGPoint(x: m.plotLeft + 6, y: m.mainRect.minY + 12), anchor: .leading)
         }
 
-        // Crosshair vertical & selected marker
+        // Crosshair
         if let idx = crosshairIndex, idx >= leftIdx, idx <= rightIdx {
             let local = idx - leftIdx
             let x = m.plotLeft + (CGFloat(local) + 0.5) * barW
@@ -480,7 +469,7 @@ struct SNRZChartView: View {
             }
         }
 
-        // Current price badge on axis
+        // Current Price Badge
         if let last = candles.last {
             let yLast = yForPrice(last.close)
             if yLast >= m.mainRect.minY && yLast <= m.mainRect.maxY {
@@ -506,7 +495,6 @@ struct SNRZChartView: View {
                 return m.rsiRect.maxY - CGFloat(clamped / 100.0) * m.rsiRect.height
             }
 
-            // Overbought / Oversold zones
             let y70 = yForRSI(70)
             let y30 = yForRSI(30)
             let overRect = CGRect(x: m.plotLeft, y: m.rsiRect.minY, width: m.plotW, height: max(y70 - m.rsiRect.minY, 0))
@@ -537,7 +525,6 @@ struct SNRZChartView: View {
                 .foregroundColor(.white)
             rsiCtx.draw(rsiLabel, at: CGPoint(x: m.plotLeft + 6, y: m.rsiRect.minY + 10), anchor: .leading)
 
-            // RSI axis labels
             let t70 = Text("70").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundColor(.red.opacity(0.85))
             let t50 = Text("50").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundColor(.gray)
             let t30 = Text("30").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundColor(.green.opacity(0.85))
@@ -546,11 +533,9 @@ struct SNRZChartView: View {
             context.draw(t30, at: CGPoint(x: m.plotRight + 4, y: y30), anchor: .leading)
         }
 
-        // Time axis
+        // Time Axis (بەکارهێنانی sliceFirstTime و sliceLastTime)
         let df = DateFormatter()
-        let firstTime = slice.first?.time ?? 0
-        let lastTime = slice.last?.time ?? 1
-        let spanDays = Double(lastTime - firstTime) / 86_400_000.0
+        let spanDays = Double(sliceLastTime - sliceFirstTime) / 86_400_000.0
         if vm.selectedTimeframe.seconds >= 86400 {
             df.dateFormat = "MM/dd"
         } else if spanDays > 2.0 {
@@ -573,7 +558,7 @@ struct SNRZChartView: View {
             context.draw(txt, at: CGPoint(x: x, y: timeY), anchor: anchor)
         }
 
-        // Crosshair time badge
+        // Crosshair Time Badge
         if let idx = crosshairIndex, idx >= leftIdx, idx <= rightIdx {
             let local = idx - leftIdx
             let x = m.plotLeft + (CGFloat(local) + 0.5) * barW
@@ -625,6 +610,6 @@ private struct ChartMetrics {
         self.rsiRect = showRSI
             ? CGRect(x: plotLeft, y: mainRect.maxY + gap, width: plotW, height: rsiH)
             : .zero
-        self.barWidth = plotW / 80.0 // updated dynamically in drawing, used only as base for gestures
+        self.barWidth = plotW / 80.0
     }
 }
