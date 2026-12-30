@@ -6,6 +6,12 @@ struct SettingsView: View {
     @AppStorage("apiKey") var apiKey = ""
     @AppStorage("demoMode") var demoMode = false
 
+    @AppStorage("freshSig") var freshSig = true
+    @AppStorage("useTrend") var useTrend = true
+    @AppStorage("requireRSI") var requireRSI = true
+    @AppStorage("requireMomentum") var requireMomentum = true
+    @AppStorage("requireNews") var requireNews = true
+
     var body: some View {
         NavigationView {
             Form {
@@ -13,6 +19,17 @@ struct SettingsView: View {
                     TextField("Symbol (وەک XAU/USD)", text: $symbol)
                     SecureField("API Key (TwelveData)", text: $apiKey)
                     Toggle("داتای Demo (بێ API Key)", isOn: $demoMode)
+                }
+
+                Section("فلتەرەکانی پشتڕاستکردنەوە") {
+                    Toggle("سیگنال لەسەر VS/VRی پشتڕاستکراو", isOn: $freshSig)
+                    Toggle("فیلتەری ئاراستەی H1", isOn: $useTrend)
+                    Toggle("فیلتەری RSI (M15)", isOn: $requireRSI)
+                    Toggle("فیلتەری کاندڵی مۆمێنتەم", isOn: $requireMomentum)
+                    Toggle("فیلتەری هەواڵی گرنگ", isOn: $requireNews)
+                }
+
+                Section {
                     Button {
                         vm.reload()
                     } label: {
