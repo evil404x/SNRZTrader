@@ -10,14 +10,21 @@ struct ContentView: View {
                 candles: vm.m30Candles,
                 zones: vm.zones,
                 signals: vm.signals,
-                statusMessage: vm.statusMessage
+                rsiValues: vm.rsiValues,
+                statusMessage: vm.statusMessage,
+                onReload: { vm.reload() }
             )
             .tabItem { Label("چارت", systemImage: "chart.xyaxis.line") }
             .tag(0)
 
-            SignalListView(signals: vm.signals)
-                .tabItem { Label("سیگنالەکان", systemImage: "bell.fill") }
-                .tag(1)
+            SignalListView(
+                signals: vm.signals,
+                activeZonesCount: vm.zones.filter { !$0.dead }.count,
+                isDemo: vm.isDemoMode,
+                onReload: { vm.reload() }
+            )
+            .tabItem { Label("سیگنالەکان", systemImage: "bell.fill") }
+            .tag(1)
 
             ConfirmationView()
                 .tabItem { Label("پشتڕاستکردن", systemImage: "checkmark.shield") }
@@ -30,5 +37,6 @@ struct ContentView: View {
         .onAppear {
             vm.start()
         }
+        .preferredColorScheme(.dark)
     }
 }
