@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var vm: TradingViewModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab = 0
 
     var body: some View {
@@ -29,6 +30,13 @@ struct ContentView: View {
         }
         .onAppear {
             vm.start()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                vm.resumeLiveFeed()
+            } else {
+                vm.pauseLiveFeed()
+            }
         }
         .preferredColorScheme(.dark)
     }
