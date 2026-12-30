@@ -7,7 +7,7 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            SNRZChartView()
+            TradingViewChartView()
                 .tabItem { Label("چارت", systemImage: "chart.xyaxis.line") }
                 .tag(0)
 
