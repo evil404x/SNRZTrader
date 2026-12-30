@@ -3,6 +3,12 @@ options:
   bundleIdPrefix: com.snrz
   deploymentTarget:
     iOS: "16.0"
+
+packages:
+  LightweightCharts:
+    url: https://github.com/tradingview/LightweightChartsIOS.git
+    from: "5.2.0"
+
 targets:
   SNRZTrader:
     type: application
@@ -20,3 +26,6 @@ targets:
         INFOPLIST_FILE: Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.snrz.trader
         GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "6.0"
+    dependencies:
+      - package: LightweightCharts
