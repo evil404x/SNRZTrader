@@ -6,16 +6,9 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            SNRZChartView(
-                candles: vm.m30Candles,
-                zones: vm.zones,
-                signals: vm.signals,
-                rsiValues: vm.rsiValues,
-                statusMessage: vm.statusMessage,
-                onReload: { vm.reload() }
-            )
-            .tabItem { Label("چارت", systemImage: "chart.xyaxis.line") }
-            .tag(0)
+            SNRZChartView()
+                .tabItem { Label("چارت", systemImage: "chart.xyaxis.line") }
+                .tag(0)
 
             SignalListView(
                 signals: vm.signals,
