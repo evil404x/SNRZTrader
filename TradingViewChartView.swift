@@ -98,41 +98,35 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> LightweightCharts {
         let chart = LightweightCharts()
 
-        // Layout + Attribution Logo (مەرجی مۆڵەتی Apache 2.0)
-        var layout = LayoutOptions()
+        // ✅ LayoutOptions ی پاکێجەکە (نەک یەکەی SwiftUI)
+        var layout = LightweightCharts.LayoutOptions()
         layout.background = .solid(color: "#000000")
         layout.textColor = "#9CA3AF"
         layout.attributionLogo = true
         layout.fontSize = 11
 
-        // Grid
-        var grid = GridOptions()
-        grid.vertLines = GridLineOptions(color: "rgba(255,255,255,0.05)")
-        grid.horzLines = GridLineOptions(color: "rgba(255,255,255,0.05)")
-
         // Price Scale
-        var rightScale = PriceScaleOptions()
+        var rightScale = LightweightCharts.PriceScaleOptions()
         rightScale.borderColor = "rgba(255,255,255,0.1)"
         rightScale.borderVisible = true
 
         // Time Scale
-        var timeScale = TimeScaleOptions()
+        var timeScale = LightweightCharts.TimeScaleOptions()
         timeScale.borderColor = "rgba(255,255,255,0.1)"
         timeScale.borderVisible = true
         timeScale.timeVisible = true
         timeScale.secondsVisible = false
         timeScale.rightOffset = 4
 
-        var chartOptions = ChartOptions()
+        var chartOptions = LightweightCharts.ChartOptions()
         chartOptions.layout = layout
-        chartOptions.grid = grid
         chartOptions.rightPriceScale = rightScale
         chartOptions.timeScale = timeScale
 
         chart.applyOptions(options: chartOptions)
 
         // Candlestick series (سپی / شین بەپێی PDF)
-        var candleOptions = CandlestickSeriesOptions()
+        var candleOptions = LightweightCharts.CandlestickSeriesOptions()
         candleOptions.upColor = "#FFFFFF"
         candleOptions.downColor = "#3B82F6"
         candleOptions.borderUpColor = "#FFFFFF"
@@ -142,7 +136,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
 
         let series = chart.addCandlestickSeries(options: candleOptions)
 
-        // ✅ دروستکردنی مارکەر بە APIـی نوێ (createMarkersPlugin)
+        // ✅ Markers Plugin بە APIـی نوێ
         let markersPlugin = series.createMarkersPlugin(
             data: [],
             options: SeriesMarkersOptions(active: true, autoScale: true)
@@ -169,7 +163,8 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
     final class Coordinator {
         var chart: LightweightCharts?
         var candleSeries: CandlestickSeries?
-        var markersPlugin: SeriesMarkersPlugin?
+        // ✅ جۆری جێنەریکی SeriesMarkersPlugin
+        var markersPlugin: SeriesMarkersPlugin<CandlestickSeries>?
 
         private var lastCandleCount: Int = 0
         private var lastFirstTime: Int64 = 0
@@ -186,10 +181,10 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             guard let chart = chart, let series = candleSeries, let markers = markersPlugin else { return }
             guard !candles.isEmpty else { return }
 
-            // ✅ گۆڕینی کات بۆ timestamp ی چرکەیی (Time = .timestamp(Int))
+            // ✅ .utcTimestamp لەجیاتی .timestamp
             let data: [CandlestickData] = candles.map { c in
                 CandlestickData(
-                    time: .timestamp(Int(c.time / 1000)),
+                    time: .utcTimestamp(Int(c.time / 1000)),
                     open: c.open,
                     high: c.high,
                     low: c.low,
@@ -215,29 +210,28 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
             lastFirstTime = candles.first?.time ?? 0
             lastLastTime = candles.last?.time ?? 0
 
-            // ✅ نوێکردنەوەی مارکەرەکان بە APIـی نوێ
+            // ✅ نوێکردنەوەی مارکەرەکان
             let markerData: [SeriesMarker] = signals.map { s in
                 SeriesMarker(
-                    time: .timestamp(Int(s.time / 1000)),
+                    time: .utcTimestamp(Int(s.time / 1000)),
                     position: s.isBuy ? .belowBar : .aboveBar,
                     shape: s.isBuy ? .arrowUp : .arrowDown,
                     color: s.isBuy ? "#10B981" : "#EF4444",
-                    text: s.isBuy ? "BUY" : "SELL",
-                    size: 1
+                    text: s.isBuy ? "BUY" : "SELL"
                 )
             }
-            markers.setMarkers(newMarkers: markerData)
+            markers.setMarkers(data: markerData)
 
-            // نوێکردنەوەی ھێڵەکانی Entry/SL/TP بۆ دوایین سیگنال
             updateSignalPriceLines(series: series, latestSignal: signals.first)
         }
 
         private func updateSignalPriceLines(series: CandlestickSeries, latestSignal: Signal?) {
             if let latest = latestSignal {
                 if latest.time != lastSignalTime {
-                    if let l = slPriceLine { series.removePriceLine(l) }
-                    if let l = tpPriceLine { series.removePriceLine(l) }
-                    if let l = entryPriceLine { series.removePriceLine(l) }
+                    // ✅ removePriceLine بە لیبڵی line:
+                    if let l = slPriceLine { series.removePriceLine(line: l) }
+                    if let l = tpPriceLine { series.removePriceLine(line: l) }
+                    if let l = entryPriceLine { series.removePriceLine(line: l) }
 
                     slPriceLine = createPriceLine(series: series, price: latest.sl, color: "#EF4444", title: "SL")
                     tpPriceLine = createPriceLine(series: series, price: latest.tp, color: "#10B981", title: "TP")
@@ -246,9 +240,9 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
                     lastSignalTime = latest.time
                 }
             } else if lastSignalTime != 0 {
-                if let l = slPriceLine { series.removePriceLine(l) }
-                if let l = tpPriceLine { series.removePriceLine(l) }
-                if let l = entryPriceLine { series.removePriceLine(l) }
+                if let l = slPriceLine { series.removePriceLine(line: l) }
+                if let l = tpPriceLine { series.removePriceLine(line: l) }
+                if let l = entryPriceLine { series.removePriceLine(line: l) }
                 slPriceLine = nil
                 tpPriceLine = nil
                 entryPriceLine = nil
@@ -259,7 +253,8 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         private func createPriceLine(series: CandlestickSeries, price: Double, color: String, title: String) -> PriceLine {
             var options = PriceLineOptions()
             options.price = price
-            options.color = color
+            // ✅ ChartColor بۆ ڕەنگ
+            options.color = ChartColor(stringLiteral: color)
             options.lineWidth = .one
             options.lineStyle = .dashed
             options.axisLabelVisible = true
