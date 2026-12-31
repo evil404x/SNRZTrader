@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// بەشی VIP ی تاقیکاری — هیچ پارەدان و هیچ پاراستنێکی ڕاستەقینەی نییە
+/// بەشی VIP — دۆخی VIP لە سێرڤەرەوە دێت
 struct VIPView: View {
     @EnvironmentObject var vm: TradingViewModel
-    @AppStorage("vipDemo") private var isVIP = false
+    @StateObject private var account = AccountStore()
 
     var body: some View {
         NavigationView {
             List {
-                if isVIP {
+                if account.me?.vip == true {
                     if vm.isDemoMode {
                         Text("DEMO — داتای هەڕەمەکی، ترەیدی پێ مەکە")
                             .foregroundColor(.orange)
@@ -37,18 +37,20 @@ struct VIPView: View {
                             }
                         }
                     }
-                    Button("داخستنی VIP ی تاقیکاری", role: .destructive) { isVIP = false }
-                } else {
-                    Section {
-                        Label("VIP (تاقیکاری)", systemImage: "crown.fill")
-                            .font(.title2.bold())
-                            .foregroundColor(.yellow)
-                        Text("هەموو سیگنالەکان و زۆنە چالاکەکان لە یەک شوێن. ئەمە تەنها بۆ تاقیکردنەوەیە و هیچ پارەیەک وەرناگیرێت.")
-                            .font(.caption)
-                        Button("چالاککردنی Demo VIP") { isVIP = true }
-                    }
                 }
+                if let me = account.me {
+                    Section("هەژمار") {
+                        Text("\(me.username) · \(me.email)")
+                        if !me.vip { Label("VIP چالاک نییە، پەیوەندی بە بەڕێوەبەر بکە", systemImage: "lock.fill") }
+                        Button("نوێکردنەوە") { Task { await account.refresh() } }
+                        Button("چوونەدەرەوە", role: .destructive) { account.logout() }
+                    }
+                } else {
+                    LoginSections(account: account)
+                }
+                if !account.message.isEmpty { Text(account.message).foregroundColor(.red) }
             }
+            .task { await account.refresh() }
             .navigationTitle("VIP")
         }
     }
