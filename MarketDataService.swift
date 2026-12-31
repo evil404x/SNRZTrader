@@ -33,6 +33,24 @@ struct MarketDataService: Sendable {
                       outputsize: Int = 350) async throws -> [Candle] {
         let apiKey = currentKey()
         guard !apiKey.isEmpty else { throw MarketDataError.missingAPIKey }
+        // M10 و M20 لە M5 دروست دەکرێن
+        if interval == "10min" || interval == "20min" {
+            let n = interval == "10min" ? 2 : 4
+            let base = try await fetchCandles(symbol: symbol, interval: "5min", outputsize: outputsize * n)
+            let step = Int64(n) * 300_000
+            var out: [Candle] = []
+            for c in base {
+                let t = c.time / step * step
+                if let l = out.last, l.time == t {
+                    out[out.count - 1].high = max(l.high, c.high)
+                    out[out.count - 1].low = min(l.low, c.low)
+                    out[out.count - 1].close = c.close
+                } else {
+                    out.append(Candle(time: t, open: c.open, high: c.high, low: c.low, close: c.close))
+                }
+            }
+            return out
+        }
         if apiKey.contains("-") {
             let c = try await oandaCandles(symbol, Self.oandaTF[interval] ?? "M30", outputsize, apiKey)
             guard c.count >= 20 else { throw MarketDataError.noData }
@@ -187,7 +205,9 @@ struct MarketDataService: Sendable {
         switch tf {
         case .m1: scale = 0.30
         case .m5: scale = 0.55
+        case .m10: scale = 0.7
         case .m15: scale = 0.8
+        case .m20: scale = 0.9
         case .m30: scale = 1.0
         case .h1: scale = 1.8
         case .h4: scale = 3.5

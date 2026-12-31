@@ -16,7 +16,7 @@ struct SignalListView: View {
                     if let onReload { Button(action: onReload) { Image(systemName: "arrow.clockwise") }.tint(Theme.accent) }
                 }
                 if isDemo { Text("DEMO — داتای ساختە، ترەیدی پێ مەکە").font(.caption).foregroundStyle(.orange) }
-                if signals.isEmpty { Text("هێشتا سیگنال نییە").foregroundStyle(.secondary).padding(.top, 60) }
+                if signals.isEmpty { Text(UserDefaults.standard.bool(forKey: "isVIP") ? "هێشتا سیگنال نییە" : "🔒 سیگنالەکان تەنها بۆ VIP ـن").foregroundStyle(.secondary).padding(.top, 60) }
                 ForEach(signals) { s in
                     let o = vm.outcome(s)
                     card(s).opacity(o == 0 ? 1 : 0.45)

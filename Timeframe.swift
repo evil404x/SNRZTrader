@@ -3,7 +3,9 @@ import Foundation
 enum Timeframe: String, CaseIterable, Identifiable {
     case m1 = "1m"
     case m5 = "5m"
+    case m10 = "10m"
     case m15 = "15m"
+    case m20 = "20m"
     case m30 = "30m"
     case h1 = "1h"
     case h4 = "4h"
@@ -16,7 +18,9 @@ enum Timeframe: String, CaseIterable, Identifiable {
         switch self {
         case .m1: return "M1"
         case .m5: return "M5"
+        case .m10: return "M10"
         case .m15: return "M15"
+        case .m20: return "M20"
         case .m30: return "M30"
         case .h1: return "H1"
         case .h4: return "H4"
@@ -30,7 +34,9 @@ enum Timeframe: String, CaseIterable, Identifiable {
         switch self {
         case .m1: return "1min"
         case .m5: return "5min"
+        case .m10: return "10min"
         case .m15: return "15min"
+        case .m20: return "20min"
         case .m30: return "30min"
         case .h1: return "1h"
         case .h4: return "4h"
@@ -43,7 +49,9 @@ enum Timeframe: String, CaseIterable, Identifiable {
         switch self {
         case .m1: return 60
         case .m5: return 300
+        case .m10: return 600
         case .m15: return 900
+        case .m20: return 1200
         case .m30: return 1800
         case .h1: return 3600
         case .h4: return 14400
@@ -76,7 +84,7 @@ enum Timeframe: String, CaseIterable, Identifiable {
     var defaultVisibleBars: CGFloat {
         switch self {
         case .m1, .m5: return 90
-        case .m15, .m30: return 85
+        case .m10, .m15, .m20, .m30: return 85
         case .h1, .h4: return 75
         case .d1, .w1: return 65
         }

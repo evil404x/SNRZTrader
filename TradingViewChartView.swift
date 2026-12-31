@@ -31,10 +31,10 @@ struct TradingViewChartView: View {
                             vm.selectTimeframe(tf)
                         } label: {
                             Text(tf.displayName)
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
                                 .foregroundColor(isSelected ? .black : .white.opacity(0.85))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
                                 .background(isSelected ? Color.white : Color.white.opacity(0.12))
                                 .cornerRadius(6)
                         }
@@ -68,7 +68,7 @@ struct TradingViewChartView: View {
                         .font(.caption2.bold())
                         .foregroundColor(.orange)
                 }
-                if let s = vm.signals.first {
+                if let s = vm.visibleSignals.first {
                     HStack {
                         Text(s.isBuy ? "BUY" : "SELL")
                             .font(.subheadline.bold())
@@ -84,7 +84,7 @@ struct TradingViewChartView: View {
                         .font(.caption.monospaced())
                         .foregroundColor(.white)
                 } else {
-                    Text("هێشتا هیچ سیگنالێک نییە")
+                    Text(UserDefaults.standard.bool(forKey: "isVIP") ? "هێشتا هیچ سیگنالێک نییە" : "🔒 سیگنال تەنها بۆ VIP")
                         .font(.caption)
                         .foregroundColor(.gray)
                 }

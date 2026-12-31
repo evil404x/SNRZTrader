@@ -16,7 +16,7 @@ struct ConfirmationView: View {
 
                 Text("پشکنینەکان").font(.headline)
                 HStack(spacing: 12) {
-                    tile("RSI (M15)", String(format: "%.1f", vm.currentRSI), rsiOK)
+                    tile("RSI (\(vm.selectedTimeframe.displayName))", String(format: "%.1f", vm.currentRSI), rsiOK)
                     tile("هەواڵ", vm.newsSafe ? "ئارامە" : "مەترسی", vm.newsSafe)
                 }
 

@@ -30,6 +30,23 @@ final class TradingViewModel: ObservableObject {
     private let market = MarketDataService()
     private let news = NewsService()
     private var newsEvents: [NewsEvent] = []
+    private var lastNewsAt = Date.distantPast
+
+    var visibleSignals: [Signal] { UserDefaults.standard.bool(forKey: "isVIP") ? signals : [] }
+
+    private func updateNewsSafety() {
+        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
+        let relevant = newsEvents.filter { symbol.contains($0.currency) || $0.currency == "USD" }
+        newsSafe = !confirm.requireNews || confirm.isNewsSafe(now: Date(), events: relevant)
+    }
+
+    private func refreshNews() async {
+        if Date().timeIntervalSince(lastNewsAt) >= 600, let e = try? await news.fetchUpcomingNews() {
+            newsEvents = e
+            lastNewsAt = Date()
+        }
+        updateNewsSafety()
+    }
 
     private var candleCache: [Timeframe: [Candle]] = [:]
     private var wsManager: WebSocketManager?
@@ -82,7 +99,7 @@ final class TradingViewModel: ObservableObject {
     }
 
     private func notifyIfNew(_ sig: Signal?) {
-        guard let s = sig, !isDemoMode else { return }
+        guard let s = sig, !isDemoMode, UserDefaults.standard.bool(forKey: "isVIP") else { return }
         let last = Int64(UserDefaults.standard.integer(forKey: "lastNotified"))
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         guard s.time > last, now - s.time < 900_000 else { return }
@@ -204,8 +221,7 @@ final class TradingViewModel: ObservableObject {
                 }
             }
 
-            newsEvents = (try? await news.fetchUpcomingNews()) ?? []
-            newsSafe = confirm.requireNews ? confirm.isNewsSafe(now: Date(), events: newsEvents) : true
+            await refreshNews()
             isDemoMode = false
             isRealtimeConnected = true
             feedSource = "LIVE"
@@ -520,6 +536,7 @@ final class TradingViewModel: ObservableObject {
 
     private func onRestSyncTimer() async {
         guard !isPaused, !isDemoMode else { return }
+        await refreshNews()
         if let backoff = apiBackoffUntil, Date() < backoff { return }
         let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
         let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -567,6 +584,13 @@ final class TradingViewModel: ObservableObject {
         var rolloverM30 = false
         var rolloverH1 = false
 
+        var rolloverM5 = false
+        if !isDemoMode, !m5Candles.isEmpty {
+            let old = m5Candles.last?.time
+            m5Candles = merging(price: price, at: timestampMs, into: m5Candles, tf: .m5)
+            rolloverM5 = m5Candles.last?.time != old
+        }
+
         var keys = Array(candleCache.keys)
         if !keys.contains(selectedTimeframe) { keys.append(selectedTimeframe) }
 
@@ -591,7 +615,7 @@ final class TradingViewModel: ObservableObject {
 
         updateCountdown()
 
-        if rolloverM30 || rolloverH1 {
+        if rolloverM5 || rolloverM30 || rolloverH1 {
             processSNRZ()
         }
     }
@@ -615,6 +639,7 @@ final class TradingViewModel: ObservableObject {
         let a60 = Indicators.atr(candles: h1, period: 14)
         let a5 = Indicators.atr(candles: m5, period: 14)
         var i30 = 0, i60 = 0
+        let r5 = Indicators.rsi(candles: m5, period: 14)
         var swH = Double.nan, swL = Double.nan
         var found: [Signal] = []
 
@@ -642,14 +667,16 @@ final class TradingViewModel: ObservableObject {
                 if w[2] == w.min() { swL = w[2] }
             }
             if let s = engine.onM5(candle: c, index: i, atr: a5[i], swingHigh: swH, swingLow: swL) {
-                found.append(s)
+                found.append(Signal(direction: s.direction, entry: s.entry, sl: s.sl, tp: s.tp,
+                                    name: s.name, time: s.time, rsiAtSignal: r5[i]))
             }
         }
         advance(to: Int64.max - 1)
 
         signals = found.sorted { $0.time > $1.time }
         zones = engine.visibleZones
-        if !confirm.requireNews || newsSafe { notifyIfNew(signals.first) }
+        updateNewsSafety()
+        if newsSafe { notifyIfNew(signals.first) }
     }
 }
 
@@ -657,7 +684,7 @@ final class TradingViewModel: ObservableObject {
 extension TradingViewModel {
     /// 1 = TP, -1 = SL, 0 = چالاک. تەنها بۆ نیشاندانە، ستراتیژی ناگۆڕێت
     func outcome(_ s: Signal) -> Int {
-        for c in (candleCache[.m30] ?? chartCandles) where c.time > s.time {
+        for c in (m5Candles.isEmpty ? m30Candles : m5Candles) where c.time > s.time {
             if s.isBuy ? c.low <= s.sl : c.high >= s.sl { return -1 }
             if s.isBuy ? c.high >= s.tp : c.low <= s.tp { return 1 }
         }

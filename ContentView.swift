@@ -43,7 +43,7 @@ struct ContentView: View {
             ZStack {
                 page(0) { TradingViewChartView() }
                 page(1) {
-                    SignalListView(signals: vm.signals, activeZonesCount: vm.zones.filter { !$0.dead }.count,
+                    SignalListView(signals: vm.visibleSignals, activeZonesCount: vm.zones.filter { !$0.dead }.count,
                                    isDemo: vm.isDemoMode, onReload: { vm.reload() })
                 }
                 page(2) { ConfirmationView() }

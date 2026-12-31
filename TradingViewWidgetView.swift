@@ -28,7 +28,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
         let payload: [String: Any] = [
             "key": "\(symbol)|\(vm.selectedTimeframe.displayName)",
             "candles": vm.chartCandles.map { ["time": sec($0.time), "open": $0.open, "high": $0.high, "low": $0.low, "close": $0.close] },
-            "signals": vm.signals.filter { vm.outcome($0) == 0 }.map { ["time": sec($0.time), "buy": $0.isBuy, "entry": $0.entry, "sl": $0.sl, "tp": $0.tp] },
+            "signals": vm.visibleSignals.filter { vm.outcome($0) == 0 }.map { ["time": sec($0.time), "buy": $0.isBuy, "entry": $0.entry, "sl": $0.sl, "tp": $0.tp] },
             "zones": vm.zones.filter { !$0.dead }.map { ["top": $0.top, "bot": $0.bot, "buy": $0.dir == 1, "name": $0.name()] }
         ]
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
@@ -75,10 +75,14 @@ struct TradingViewWidgetView: UIViewRepresentable {
     #z div{position:absolute;left:0;right:64px;font:9px -apple-system;text-align:right}
     #m{position:absolute;top:40%;width:100%;text-align:center;color:#888;font:13px -apple-system}
     </style></head><body>
-    <div id="c"></div><div id="z"></div><div id="cd" style="position:absolute;top:6px;left:8px;z-index:3;color:#fff;background:#161a26cc;border-radius:8px;padding:3px 8px;font:12px ui-monospace;display:none"></div><div id="m">چارت بار دەبێت...</div>
+    <div id="c"></div><div id="z"></div><div id="cd" style="position:absolute;right:0;z-index:4;color:#fff;text-align:center;font:11px ui-monospace;padding:2px 0;pointer-events:none;display:none"></div><div id="lg" style="position:absolute;top:68px;left:8px;z-index:2;color:#aab;font:10px ui-monospace;pointer-events:none"></div><div id="m">چارت بار دەبێت...</div>
     <script>
-    const G={60:'M1',300:'M5',900:'M15',1800:'M30',3600:'H1',14400:'H4',86400:'D',604800:'W'}, hist={}, off=-new Date().getTimezoneOffset()*60; let step=0;
-    let chart, s, data, key, lines=[], zones=[], times=[];
+    const G={60:'M1',300:'M5',600:'M5',900:'M15',1200:'M5',1800:'M30',3600:'H1',14400:'H4',86400:'D',604800:'W'}, hist={}, off=-new Date().getTimezoneOffset()*60; let step=0;
+    let chart, s, data, key, lines=[], zones=[], times=[], bars=[], e20, e50, hover=null, ema=localStorage.getItem('ema')==='1';
+    function calcEma(k,n){let v=k.length?k[0].close:0;return k.map(x=>({time:x.time,value:v+=(x.close-v)*2/(n+1)}))}
+    function drawEma(){e20.setData(ema?calcEma(bars,20):[]);e50.setData(ema?calcEma(bars,50):[])}
+    function toggleEMA(){ema=!ema;localStorage.setItem('ema',ema?'1':'0');drawEma()}
+    function agg(a,st){if(st!==600&&st!==1200)return a;const o=[];for(const r of a){const t=Math.floor(r[0]/st)*st,l=o[o.length-1];if(l&&l[0]===t){l[2]=Math.max(l[2],r[2]);l[3]=Math.min(l[3],r[3]);l[4]=r[4]}else o.push([t,r[1],r[2],r[3],r[4]])}return o}
     \(ChartDrawing.js)
     function load(){
       const t=document.createElement('script');
@@ -97,6 +101,9 @@ struct TradingViewWidgetView: UIViewRepresentable {
       s=chart.addCandlestickSeries({upColor:'#2ee6a8',downColor:'#ff5d73',wickUpColor:'#2ee6a8',wickDownColor:'#ff5d73',borderVisible:false});
       // دوای دەستلێدان، نرخ ئازاد دەجوڵێت و لە شوێنی خۆی دەمێنێتەوە
       c.addEventListener('touchstart',()=>chart.priceScale('right').applyOptions({autoScale:false}),{passive:true});
+      const lo={lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false};
+      e20=chart.addLineSeries({...lo,color:'#f2c45a'});e50=chart.addLineSeries({...lo,color:'#4c8dff'});
+      chart.subscribeCrosshairMove(p=>hover=p.time?p.seriesData.get(s):null);
       draw(); DInit(); frame();
     }
     function update(d){data=d; if(s)draw();}
@@ -105,10 +112,10 @@ struct TradingViewWidgetView: UIViewRepresentable {
       if(!data)return;
       let k=data.candles; const hk=data.key;
       step=0; for(let i=Math.max(1,k.length-20);i<k.length;i++){const d=k[i].time-k[i-1].time; if(d>0&&(!step||d<step))step=d;}
-      if(k.length&&G[step]&&!hist[hk]){hist[hk]=[];
+      if(k.length&&G[step]&&!hist[hk]){hist[hk]=[];const st=step;
         fetch('\(apiURL)?a=candles&count=3000&g='+G[step]+'&symbol='+encodeURIComponent(hk.split('|')[0])).then(r=>r.json()).then(a=>{
           if(!Array.isArray(a)){delete hist[hk];return;}
-          hist[hk]=a.map(r=>({time:r[0]+off,open:r[1],high:r[2],low:r[3],close:r[4]})); key=null; draw();
+          hist[hk]=agg(a,st).map(r=>({time:r[0]+off,open:r[1],high:r[2],low:r[3],close:r[4]})); key=null; draw();
         }).catch(()=>setTimeout(()=>delete hist[hk],10000));}
       if(k.length&&hist[hk]) k=hist[hk].filter(x=>x.time<k[0].time).concat(k);
       const fresh=data.key!==key;
@@ -123,7 +130,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
           s.applyOptions({priceFormat:{type:'price',precision:dp,minMove:Math.pow(10,-dp)}});
           s.setData(k);
         }
-        times=k.map(x=>x.time); key=data.key;
+        times=k.map(x=>x.time); bars=k; key=data.key; drawEma();
         if(fresh)resetView();
       }
       const marks=[];
@@ -148,9 +155,12 @@ struct TradingViewWidgetView: UIViewRepresentable {
         e.style.display=ok?'block':'none';
         if(ok){e.style.top=a+'px';e.style.height=Math.max(b-a,2)+'px';e.style.right=chart.priceScale('right').width()+'px';}
       }
-      const left=times.length&&step?Math.ceil(times[times.length-1]+step-off*0-(Date.now()/1000+off)):0;
-      cd.style.display=left>0&&left<=step?'block':'none';
-      if(left>0){const p=n=>String(n).padStart(2,'0');cd.textContent='⏱ '+(left>=3600?Math.floor(left/3600)+':':'')+p(Math.floor(left%3600/60))+':'+p(left%60);}
+      const left=times.length&&step?Math.ceil(times[times.length-1]+step-(Date.now()/1000+off)):0;
+      const last=bars[bars.length-1], y=last?s.priceToCoordinate(last.close):null;
+      const show=left>0&&left<=step&&y!==null&&times.length;
+      cd.style.display=show?'block':'none';
+      const o=hover||last; lg.textContent=o&&times.length?'O '+fmt(o.open)+'  H '+fmt(o.high)+'  L '+fmt(o.low)+'  C '+fmt(o.close):'';
+      if(show){cd.style.top=(y+10)+'px';cd.style.width=chart.priceScale('right').width()+'px';cd.style.background=last.close>=last.open?'#1c9c72':'#c9465a';const p=n=>String(n).padStart(2,'0');cd.textContent=(left>=3600?Math.floor(left/3600)+':':'')+p(Math.floor(left%3600/60))+':'+p(left%60);}
       z.style.bottom=chart.timeScale().height()+'px';
       DRender();
       requestAnimationFrame(frame);
