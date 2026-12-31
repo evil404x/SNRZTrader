@@ -19,12 +19,15 @@ struct IntroView: View {
     let done: () -> Void
     @State private var page = 0
     @State private var float = false
-    private let pages = [
-        ("chart.xyaxis.line", "چارتی زیندوو", "بە پەنجە ڕایبکێشە و زووم بکە. زۆن و سیگنالەکان لەسەر چارتن."),
-        ("bell.badge.fill", "سیگنالەکان", "Entry، SL و TP ی هەر سیگنالێک لە یەک کارتدا."),
-        ("crown.fill", "VIP", "ئایکۆنی تاجی سەرەوە دابگرە بۆ چوونەژوورەوە و VIP."),
-        ("exclamationmark.shield.fill", "ئاگاداری", "سیگنال دڵنیایی نییە. خۆت بەرپرسی لە بڕیارەکانت.")
-    ]
+    private var pages: [(String, String, String)] {
+        let icons = ["chart.xyaxis.line", "bell.badge.fill", "crown.fill", "sparkles"]
+        let text = UserDefaults.standard.string(forKey: "intro")
+            ?? "چارتی زیندوو|زۆن و سیگنالەکان لەسەر چارتن\nسیگنالی تەواو|Entry، SL و TP لە یەک کارتدا\nVIP|تاجی سەرەوە دابگرە"
+        return text.split(separator: "\n").enumerated().map { i, line in
+            let p = line.split(separator: "|", maxSplits: 1).map(String.init)
+            return (icons[i % icons.count], p.first ?? "", p.count > 1 ? p[1] : "")
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -36,6 +39,9 @@ struct IntroView: View {
                             Image(systemName: pages[i].0)
                                 .font(.system(size: 68, weight: .light))
                                 .foregroundStyle(LinearGradient(colors: [Theme.accent, .cyan], startPoint: .top, endPoint: .bottom))
+                                .frame(width: 160, height: 160)
+                                .background(Circle().fill(Theme.accent.opacity(0.12)).scaleEffect(float ? 1.15 : 0.85).blur(radius: 6))
+                                .rotation3DEffect(.degrees(float ? 12 : -12), axis: (x: 0, y: 1, z: 0))
                                 .offset(y: float ? -10 : 10)
                             Text(pages[i].1).font(.title.bold())
                             Text(pages[i].2).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 36)

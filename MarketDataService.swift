@@ -144,51 +144,20 @@ struct MarketDataService: Sendable {
         let candles: [Item]
     }
 
+    // Token لە سێرڤەرە، ئەپەکە هەرگیز نایبینێت
     private func oandaCandles(_ symbol: String, _ granularity: String, _ count: Int, _ token: String) async throws -> [Candle] {
-        let instrument = symbol.uppercased().replacingOccurrences(of: "/", with: "_")
-        // Account ID (101-001-1234567-001) Token نییە
-        if token.range(of: #"^\d{3}-\d{3}-\d+-\d{3}$"#, options: .regularExpression) != nil {
-            throw MarketDataError.apiError("ئەمە Account IDـە، نەک API Token")
+        var parts = URLComponents(string: apiURL)!
+        parts.queryItems = [URLQueryItem(name: "a", value: "candles"), URLQueryItem(name: "symbol", value: symbol),
+                            URLQueryItem(name: "g", value: granularity), URLQueryItem(name: "count", value: "\(count)")]
+        let request = URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else {
+            let text = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
+            throw MarketDataError.apiError(text ?? "HTTP \(code)")
         }
-
-        // Demo و Real سێرڤەری جیایان هەیە: هەردووکیان تاقی دەکرێنەوە
-        var hosts = ["api-fxpractice.oanda.com", "api-fxtrade.oanda.com"]
-        if UserDefaults.standard.string(forKey: "oandaHost") == hosts[1] { hosts.reverse() }
-
-        var data = Data()
-        var code = 0
-        for host in hosts {
-            guard let url = URL(string: "https://\(host)/v3/instruments/\(instrument)/candles?granularity=\(granularity)&count=\(count)&price=M") else {
-                throw MarketDataError.noData
-            }
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            request.setValue("UNIX", forHTTPHeaderField: "Accept-Datetime-Format")
-            let (body, response) = try await URLSession.shared.data(for: request)
-            data = body
-            code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if code != 401 && code != 403 {
-                if code == 200 { UserDefaults.standard.set(host, forKey: "oandaHost") }
-                break
-            }
-        }
-        if code == 401 || code == 403 {
-            let hint: String
-            if token.range(of: #"^\d{3}-\d{3}-\d+-\d{3}$"#, options: .regularExpression) != nil {
-                hint = "ئەمە ژمارەی هەژمارە (Account ID)ە، Token نییە"
-            } else if token.range(of: "^[0-9a-fA-F]{32}-[0-9a-fA-F]{32}$", options: .regularExpression) == nil {
-                hint = "شێوەی Token تەواو نییە (\(token.count) پیت، دەبێت 65 بێت)"
-            } else {
-                hint = "OANDA Tokenەکەی ڕەتکردەوە: Tokenێکی نوێ دروست بکە"
-            }
-            throw MarketDataError.apiError("OANDA HTTP \(code): \(hint)")
-        }
-        if code == 429 { throw MarketDataError.rateLimited }
-        guard code == 200 else { throw MarketDataError.apiError("OANDA HTTP \(code)") }
-        return try JSONDecoder().decode(OandaResponse.self, from: data).candles.compactMap { item in
-            guard let t = Double(item.time), let o = Double(item.mid.o), let h = Double(item.mid.h),
-                  let l = Double(item.mid.l), let c = Double(item.mid.c) else { return nil }
-            return Candle(time: Int64(t) * 1000, open: o, high: h, low: l, close: c)
+        return try JSONDecoder().decode([[Double]].self, from: data).compactMap { r in
+            r.count == 5 ? Candle(time: Int64(r[0]) * 1000, open: r[1], high: r[2], low: r[3], close: r[4]) : nil
         }
     }
 

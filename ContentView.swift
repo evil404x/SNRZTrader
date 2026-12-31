@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var tab = 0
     @State private var showVIP = false
     @Namespace private var pill
+    @AppStorage("announce") private var announce = ""
 
     private let tabs = [("chart.xyaxis.line", "چارت"), ("bell.fill", "سیگنال"), ("checkmark.shield", "پشتڕاستکردن"), ("gearshape", "ڕێکخستن")]
 
@@ -24,6 +25,11 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 8)
+
+            if !announce.isEmpty {
+                Text(announce).font(.caption).frame(maxWidth: .infinity).padding(8)
+                    .background(Theme.accent.opacity(0.14)).transition(.move(edge: .top))
+            }
 
             // هەموو تابەکان زیندوو دەمێننەوە تا چارت دووبارە بار نەبێت
             ZStack {
@@ -59,6 +65,14 @@ struct ContentView: View {
             IntroView { seenIntro = true }
         }
         .onAppear { vm.start() }
+        .task {
+            guard let url = URL(string: apiURL + "?a=config"),
+                  let (data, _) = try? await URLSession.shared.data(from: url),
+                  let c = try? JSONDecoder().decode([String: String].self, from: data) else { return }
+            UserDefaults.standard.set(c["intro"], forKey: "intro")
+            UserDefaults.standard.set(c["vip"], forKey: "vipText")
+            withAnimation { announce = c["announce"] ?? "" }
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active { vm.resumeLiveFeed() } else { vm.pauseLiveFeed() }
         }
@@ -66,6 +80,6 @@ struct ContentView: View {
     }
 
     private func page<V: View>(_ i: Int, @ViewBuilder _ content: () -> V) -> some View {
-        content().opacity(tab == i ? 1 : 0).allowsHitTesting(tab == i).accessibilityHidden(tab != i)
+        content().opacity(tab == i ? 1 : 0).scaleEffect(tab == i ? 1 : 0.96).offset(y: tab == i ? 0 : 14).allowsHitTesting(tab == i).accessibilityHidden(tab != i)
     }
 }

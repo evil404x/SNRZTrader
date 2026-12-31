@@ -29,19 +29,6 @@ struct SettingsView: View {
                     Toggle("داتای Demo (ساختە)", isOn: $demoMode)
                 }
 
-                Section {
-                    SecureField("OANDA Token یان TwelveData Key", text: $keyDraft)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("پاشەکەوتکردنی Key") {
-                        apiKey = MarketDataService.cleanKey(keyDraft)
-                        keyDraft = apiKey
-                    }
-                    .disabled(keyDraft == apiKey)
-                } footer: {
-                    Text("بۆ نرخی خێرا Tokenی هەژماری Demoی OANDA دابنێ. بەبێ Key نرخەکان ساختەن.")
-                }
-
                 Section("فلتەرەکانی سیگنال") {
                     Toggle("سیگنال لەسەر VS/VRی پشتڕاستکراو", isOn: $freshSig)
                     Toggle("ئاراستەی H1", isOn: $useTrend)

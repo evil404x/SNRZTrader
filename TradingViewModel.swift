@@ -477,12 +477,12 @@ final class TradingViewModel: ObservableObject {
             do {
                 let price = try await market.fetchLatestPrice(symbol: symbol)
                 guard symbol == (UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD") else { return }
-                feedSource = "OANDA LIVE"
+                feedSource = "LIVE"
                 isRealtimeConnected = true
                 applyTick(price: price, timestampMs: Int64(Date().timeIntervalSince1970 * 1000), source: .restPoll)
             } catch {
                 apiBackoffUntil = Date().addingTimeInterval(10)
-                feedSource = "OANDA — پچڕا"
+                feedSource = "پەیوەندی پچڕا"
             }
         }
     }

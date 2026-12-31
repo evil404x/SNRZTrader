@@ -41,7 +41,7 @@ struct VIPView: View {
                 if let me = account.me {
                     Section("هەژمار") {
                         Text("\(me.username) · \(me.email)")
-                        if !me.vip { Label("VIP چالاک نییە، پەیوەندی بە بەڕێوەبەر بکە", systemImage: "lock.fill") }
+                        if !me.vip { Label(UserDefaults.standard.string(forKey: "vipText") ?? "VIP چالاک نییە", systemImage: "lock.fill") }
                         Button("نوێکردنەوە") { Task { await account.refresh() } }
                         Button("چوونەدەرەوە", role: .destructive) { account.logout() }
                     }
