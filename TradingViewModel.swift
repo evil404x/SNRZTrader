@@ -215,6 +215,7 @@ final class TradingViewModel: ObservableObject {
     private func setupDemoMode(symbol: String) {
         let basePrice = livePrice > 0 ? livePrice : 4335.0
         lastDemoBasePrice = basePrice
+        candleCache = [:]  // داتای symbol ی پێشوو دەسڕدرێتەوە
         let demoM30 = MarketDataService.generateDemoCandles(for: .m30, endPrice: basePrice)
         let demoH1 = MarketDataService.generateDemoCandles(for: .h1, endPrice: basePrice)
         candleCache[.m30] = demoM30

@@ -1,109 +1,147 @@
 import SwiftUI
 import WebKit
 
-/// چارتی فەرمیی TradingView (Advanced Chart widget) — داتای ڕاستەوخۆ، بێ API Key
+/// TradingView Lightweight Charts — داتا، سیگنال و زۆنەکانی ئەپەکە لەسەر یەک چارت
 struct TradingViewWidgetView: UIViewRepresentable {
+    @ObservedObject var vm: TradingViewModel
     let symbol: String
-    let timeframe: Timeframe
+    let resetToken: Int
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let web = WKWebView()
         web.isOpaque = false
         web.backgroundColor = .black
-        web.scrollView.backgroundColor = .black
         web.scrollView.isScrollEnabled = false
         web.navigationDelegate = context.coordinator
-        web.uiDelegate = context.coordinator
+        context.coordinator.web = web
+        web.loadHTMLString(Self.html, baseURL: URL(string: "https://localhost"))
         return web
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {
-        let page = html
-        // تەنها کاتێک symbol یان timeframe گۆڕا دووبارە بار دەکرێت
-        guard page != context.coordinator.loadedPage else { return }
-        context.coordinator.loadedPage = page
-        web.loadHTMLString(page, baseURL: URL(string: "https://localhost"))
-    }
+        let c = context.coordinator
+        let offset = TimeZone.current.secondsFromGMT()
+        func sec(_ ms: Int64) -> Int { Int(ms / 1000) + offset }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    private var tvSymbol: String {
-        let clean = symbol.uppercased().filter { $0.isLetter || $0.isNumber || $0 == ":" }
-        if clean.contains(":") { return clean }
-        // جووتە دراو و کانزاکان لە OANDA
-        return symbol.contains("/") ? "OANDA:\(clean)" : clean
-    }
-
-    private var tvInterval: String {
-        switch timeframe {
-        case .m1: return "1"
-        case .m5: return "5"
-        case .m15: return "15"
-        case .m30: return "30"
-        case .h1: return "60"
-        case .h4: return "240"
-        case .d1: return "D"
-        case .w1: return "W"
+        let payload: [String: Any] = [
+            "key": "\(symbol)|\(vm.selectedTimeframe.displayName)",
+            "candles": vm.chartCandles.map { ["time": sec($0.time), "open": $0.open, "high": $0.high, "low": $0.low, "close": $0.close] },
+            "signals": vm.signals.map { ["time": sec($0.time), "buy": $0.isBuy, "entry": $0.entry, "sl": $0.sl, "tp": $0.tp] },
+            "zones": vm.zones.filter { !$0.dead }.suffix(8).map { ["top": $0.top, "bot": $0.bot, "buy": $0.dir == 1, "name": $0.name()] }
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+           let json = String(data: data, encoding: .utf8), json != c.last {
+            c.last = json
+            c.push()
         }
-    }
-
-    private var html: String {
-        """
-        <!DOCTYPE html>
-        <html>
-        <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-        <style>
-          html, body, .tradingview-widget-container { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; }
-        </style>
-        </head>
-        <body>
-        <div class="tradingview-widget-container">
-          <div class="tradingview-widget-container__widget" style="width:100%;height:calc(100% - 24px)"></div>
-          <div style="height:24px;font:11px -apple-system;text-align:center">
-            <a href="https://www.tradingview.com/" style="color:#9CA3AF">Chart by TradingView</a>
-          </div>
-          <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
-          {
-            "autosize": true,
-            "symbol": "\(tvSymbol)",
-            "interval": "\(tvInterval)",
-            "timezone": "\(TimeZone.current.identifier)",
-            "theme": "dark",
-            "style": "1",
-            "locale": "en",
-            "backgroundColor": "rgba(0, 0, 0, 1)",
-            "hide_side_toolbar": false,
-            "allow_symbol_change": false,
-            "save_image": false,
-            "support_host": "https://www.tradingview.com"
-          }
-          </script>
-        </div>
-        </body>
-        </html>
-        """
+        if resetToken != c.resetToken {
+            c.resetToken = resetToken
+            web.evaluateJavaScript("window.resetView && resetView()", completionHandler: nil)
+        }
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        var loadedPage = ""
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        weak var web: WKWebView?
+        var last = ""
+        var resetToken = 0
+        var ready = false
 
-        // بەستەرەکان لە Safari دەکرێنەوە
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-            if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
-                _ = await UIApplication.shared.open(url)
-                return .cancel
-            }
-            return .allow
+        func push() {
+            guard ready, !last.isEmpty else { return }
+            web?.evaluateJavaScript("update(\(last))", completionHandler: nil)
         }
 
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let url = navigationAction.request.url {
-                UIApplication.shared.open(url)
-            }
-            return nil
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            ready = true
+            push()
+        }
+
+        // ئەگەر iOS پڕۆسەی چارتەکەی داخست (شاشەی ڕەش / وەستان)، دووبارە بار دەبێتەوە
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            ready = false
+            webView.loadHTMLString(TradingViewWidgetView.html, baseURL: URL(string: "https://localhost"))
         }
     }
+
+    static let html = """
+    <!DOCTYPE html><html><head>
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+    <style>
+    html,body,#c{margin:0;height:100%;width:100%;background:#000;overflow:hidden;touch-action:none}
+    #z{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+    #z div{position:absolute;left:0;right:64px;font:9px -apple-system;text-align:right}
+    #m{position:absolute;top:40%;width:100%;text-align:center;color:#888;font:13px -apple-system}
+    </style></head><body>
+    <div id="c"></div><div id="z"></div><div id="m">چارت بار دەبێت...</div>
+    <script>
+    let chart, s, data, key, lines=[], zones=[], times=[];
+    function load(){
+      const t=document.createElement('script');
+      t.src='https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js';
+      t.onload=init;
+      t.onerror=()=>{t.remove();m.textContent='ئینتەرنێت نییە، دووبارە هەوڵ دەدرێت...';setTimeout(load,3000)};
+      document.head.appendChild(t);
+    }
+    function init(){
+      chart=LightweightCharts.createChart(c,{autoSize:true,
+        layout:{background:{color:'#000'},textColor:'#999'},
+        grid:{vertLines:{color:'#141414'},horzLines:{color:'#141414'}},
+        crosshair:{mode:0},
+        timeScale:{timeVisible:true,secondsVisible:false,rightOffset:6},
+        handleScroll:{vertTouchDrag:true}});
+      s=chart.addCandlestickSeries();
+      // دوای دەستلێدان، نرخ ئازاد دەجوڵێت و لە شوێنی خۆی دەمێنێتەوە
+      c.addEventListener('touchstart',()=>chart.priceScale('right').applyOptions({autoScale:false}),{passive:true});
+      draw(); frame();
+    }
+    function update(d){data=d; if(s)draw();}
+    function resetView(){if(!s)return;chart.priceScale('right').applyOptions({autoScale:true});chart.timeScale().resetTimeScale();chart.timeScale().scrollToRealTime();}
+    function draw(){
+      if(!data)return;
+      const k=data.candles, fresh=data.key!==key;
+      m.textContent=k.length?'':'داتا بار دەبێت...';
+      if(!k.length){s.setData([]);times=[];key=null;}
+      else{
+        const n=times.length;
+        const tail=!fresh&&n&&k.length>=n&&k[0].time===times[0]&&k[n-1].time===times[n-1];
+        if(tail){for(let i=n-1;i<k.length;i++)s.update(k[i]);}
+        else{
+          const p=k[k.length-1].close, dp=p<20?5:p<500?3:2;
+          s.applyOptions({priceFormat:{type:'price',precision:dp,minMove:Math.pow(10,-dp)}});
+          s.setData(k);
+        }
+        times=k.map(x=>x.time); key=data.key;
+        if(fresh)resetView();
+      }
+      const marks=[];
+      for(const g of data.signals){
+        let t=null; for(const x of times){if(x<=g.time)t=x;else break;}
+        if(t!==null)marks.push({time:t,position:g.buy?'belowBar':'aboveBar',color:g.buy?'#26a69a':'#ef5350',shape:g.buy?'arrowUp':'arrowDown',text:g.buy?'BUY':'SELL'});
+      }
+      s.setMarkers(marks.sort((a,b)=>a.time-b.time));
+      lines.forEach(l=>s.removePriceLine(l)); lines=[];
+      const g=data.signals[0];
+      if(g)[['ENTRY',g.entry,'#ddd'],['SL',g.sl,'#ef5350'],['TP',g.tp,'#26a69a']].forEach(a=>lines.push(s.createPriceLine({title:a[0],price:a[1],color:a[2],lineStyle:2,lineWidth:1})));
+      z.innerHTML='';
+      zones=data.zones.map(o=>{
+        const e=document.createElement('div'), col=o.buy?'38,166,154':'255,152,0';
+        e.style.background='rgba('+col+',.13)'; e.style.color='rgb('+col+')'; e.textContent=o.name;
+        z.appendChild(e); return [e,o];
+      });
+    }
+    function frame(){
+      for(const [e,o] of zones){
+        const a=s.priceToCoordinate(o.top), b=s.priceToCoordinate(o.bot), ok=a!==null&&b!==null&&times.length;
+        e.style.display=ok?'block':'none';
+        if(ok){e.style.top=a+'px';e.style.height=Math.max(b-a,2)+'px';e.style.right=chart.priceScale('right').width()+'px';}
+      }
+      z.style.bottom=chart.timeScale().height()+'px';
+      requestAnimationFrame(frame);
+    }
+    load();
+    </script></body></html>
+    """
 }

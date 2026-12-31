@@ -6,6 +6,7 @@ struct TradingViewChartView: View {
     @EnvironmentObject var vm: TradingViewModel
     @AppStorage("symbol") private var symbol = "XAU/USD"
     @State private var isFullScreen = false
+    @State private var resetToken = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,7 +14,7 @@ struct TradingViewChartView: View {
                 header
                 signalBanner
             }
-            TradingViewWidgetView(symbol: symbol, timeframe: vm.selectedTimeframe)
+            TradingViewWidgetView(vm: vm, symbol: symbol, resetToken: resetToken)
                 .overlay(alignment: .bottomLeading) { fullScreenButton }
         }
         .background(Color.black)
@@ -41,6 +42,7 @@ struct TradingViewChartView: View {
                 }
             }
             Button {
+                resetToken += 1
                 vm.reload()
             } label: {
                 Image(systemName: "arrow.clockwise")
@@ -78,7 +80,7 @@ struct TradingViewChartView: View {
                             .font(.caption2)
                             .foregroundColor(.gray)
                     }
-                    Text("E \(String(format: "%.2f", s.entry))   SL \(String(format: "%.2f", s.sl))   TP \(String(format: "%.2f", s.tp))")
+                    Text("E \(String(format: "%.6g", s.entry))   SL \(String(format: "%.6g", s.sl))   TP \(String(format: "%.6g", s.tp))")
                         .font(.caption.monospaced())
                         .foregroundColor(.white)
                 } else {
