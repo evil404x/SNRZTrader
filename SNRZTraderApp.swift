@@ -3,6 +3,7 @@ import UserNotifications
 
 @main
 struct SNRZTraderApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var push
     @StateObject private var viewModel = TradingViewModel()
 
     init() {
@@ -25,5 +26,23 @@ final class Banner: NSObject, UNUserNotificationCenterDelegate, @unchecked Senda
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler handler: @escaping (UNNotificationPresentationOptions) -> Void) {
         handler([.banner, .sound])
+    }
+}
+
+final class PushDelegate: NSObject, UIApplicationDelegate {
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        app.registerForRemoteNotifications()
+        return true
+    }
+    func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken data: Data) {
+        let hex = data.map { String(format: "%02x", $0) }.joined()
+        Task {
+            var r = URLRequest(url: URL(string: apiURL + "?a=device")!)
+            r.httpMethod = "POST"
+            r.httpBody = try? JSONEncoder().encode(["device": hex])
+            if let (_, res) = try? await URLSession.shared.data(for: r), (res as? HTTPURLResponse)?.statusCode == 200 {
+                UserDefaults.standard.set(true, forKey: "pushOK")
+            }
+        }
     }
 }

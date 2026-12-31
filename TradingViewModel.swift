@@ -4,7 +4,9 @@ import UserNotifications
 
 @MainActor
 final class TradingViewModel: ObservableObject {
-    @Published var selectedTimeframe: Timeframe = .m30
+    @Published var selectedTimeframe = Timeframe(rawValue: UserDefaults.standard.string(forKey: "timeframe") ?? "") ?? .m30 {
+        didSet { UserDefaults.standard.set(selectedTimeframe.rawValue, forKey: "timeframe") }
+    }
     @Published var chartCandles: [Candle] = []
     @Published var m30Candles: [Candle] = []
     @Published var h1Candles: [Candle] = []

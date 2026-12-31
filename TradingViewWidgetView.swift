@@ -79,6 +79,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
     <script>
     const G={60:'M1',300:'M5',900:'M15',1800:'M30',3600:'H1',14400:'H4',86400:'D',604800:'W'}, hist={}, off=-new Date().getTimezoneOffset()*60; let step=0;
     let chart, s, data, key, lines=[], zones=[], times=[];
+    \(ChartDrawing.js)
     function load(){
       const t=document.createElement('script');
       t.src='https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js';
@@ -96,7 +97,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
       s=chart.addCandlestickSeries({upColor:'#2ee6a8',downColor:'#ff5d73',wickUpColor:'#2ee6a8',wickDownColor:'#ff5d73',borderVisible:false});
       // دوای دەستلێدان، نرخ ئازاد دەجوڵێت و لە شوێنی خۆی دەمێنێتەوە
       c.addEventListener('touchstart',()=>chart.priceScale('right').applyOptions({autoScale:false}),{passive:true});
-      draw(); frame();
+      draw(); DInit(); frame();
     }
     function update(d){data=d; if(s)draw();}
     function resetView(){if(!s)return;chart.priceScale('right').applyOptions({autoScale:true});chart.timeScale().resetTimeScale();chart.timeScale().scrollToRealTime();}
@@ -151,6 +152,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
       cd.style.display=left>0&&left<=step?'block':'none';
       if(left>0){const p=n=>String(n).padStart(2,'0');cd.textContent='⏱ '+(left>=3600?Math.floor(left/3600)+':':'')+p(Math.floor(left%3600/60))+':'+p(left%60);}
       z.style.bottom=chart.timeScale().height()+'px';
+      DRender();
       requestAnimationFrame(frame);
     }
     load();

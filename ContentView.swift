@@ -15,7 +15,7 @@ struct ContentView: View {
     @State private var lock = ""
     @State private var showNews = false
 
-    private let tabs = [("chart.xyaxis.line", "چارت"), ("bell.fill", "سیگنال"), ("checkmark.shield", "پشتڕاستکردن"), ("gearshape", "ڕێکخستن")]
+    private let tabs = [("chart.xyaxis.line", "چارت"), ("bell.fill", "سیگنال"), ("checkmark.shield", "پشتڕاستکردن"), ("gearshape", "ڕێکخستن"), ("person.crop.circle", "هەژمار")]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +48,7 @@ struct ContentView: View {
                 }
                 page(2) { ConfirmationView() }
                 page(3) { SettingsView() }
+                page(4) { AccountView() }
             }
 
             HStack(spacing: 4) {
@@ -98,9 +99,11 @@ struct ContentView: View {
                     lock = c["lock"] ?? ""
                     if let m = c["msg"], !m.isEmpty, m != seenMsg {
                         seenMsg = m
+                        if !UserDefaults.standard.bool(forKey: "pushOK") {
                         let note = UNMutableNotificationContent()
                         note.title = "SNRZ Trader"; note.body = m; note.sound = .default
                         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil), withCompletionHandler: nil)
+                        }
                     }
                 }
                 try? await Task.sleep(nanoseconds: 60_000_000_000)

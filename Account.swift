@@ -1,7 +1,7 @@
 import SwiftUI
 import AuthenticationServices
 
-let apiURL = "https://kivorabrands.com/snrz/api.php"
+let apiURL = "https://kivorabrands.com/api.php"
 
 struct Me: Decodable { let email, username: String; let vip: Bool }
 
