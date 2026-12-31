@@ -21,8 +21,9 @@ struct IntroView: View {
     @State private var float = false
     private var pages: [(String, String, String)] {
         let icons = ["chart.xyaxis.line", "bell.badge.fill", "crown.fill", "sparkles"]
-        let text = UserDefaults.standard.string(forKey: "intro")
-            ?? "چارتی زیندوو|زۆن و سیگنالەکان لەسەر چارتن\nسیگنالی تەواو|Entry، SL و TP لە یەک کارتدا\nVIP|تاجی سەرەوە دابگرە"
+        let fallback = "چارتی زیندوو|زۆن و سیگنالەکان لەسەر چارتن\nسیگنالی تەواو|Entry، SL و TP لە یەک کارتدا\nVIP|تاجی سەرەوە دابگرە"
+        let server = UserDefaults.standard.string(forKey: "intro")
+        let text = (UserDefaults.standard.string(forKey: "lang") ?? "ku") == "ku" ? (server ?? fallback) : L(fallback)
         return text.split(separator: "\n").enumerated().map { i, line in
             let p = line.split(separator: "|", maxSplits: 1).map(String.init)
             return (icons[i % icons.count], p.first ?? "", p.count > 1 ? p[1] : "")
@@ -49,7 +50,7 @@ struct IntroView: View {
                     }
                 }
                 .tabViewStyle(.page)
-                Button(page == pages.count - 1 ? "دەست پێ بکە" : "دواتر") {
+                Button(page == pages.count - 1 ? L("دەست پێ بکە") : L("دواتر")) {
                     if page == pages.count - 1 { done() } else { withAnimation(.spring()) { page += 1 } }
                 }
                 .font(.headline).foregroundStyle(.black)

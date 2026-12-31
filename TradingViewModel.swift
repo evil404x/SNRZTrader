@@ -44,8 +44,33 @@ final class TradingViewModel: ObservableObject {
         if Date().timeIntervalSince(lastNewsAt) >= 600, let e = try? await news.fetchUpcomingNews() {
             newsEvents = e
             lastNewsAt = Date()
+            scheduleNewsAlerts()
         }
         updateNewsSafety()
+    }
+
+    /// ئاگادارکردنەوە ٣٠ خولەک پێش هەواڵی گرنگ
+    func scheduleNewsAlerts() {
+        let center = UNUserNotificationCenter.current()
+        let def = UserDefaults.standard
+        center.removePendingNotificationRequests(withIdentifiers: def.stringArray(forKey: "newsIds") ?? [])
+        def.removeObject(forKey: "newsIds")
+        guard def.object(forKey: "newsAlert") as? Bool ?? true else { return }
+        let symbol = def.string(forKey: "symbol") ?? "XAU/USD"
+        var ids: [String] = []
+        for e in newsEvents where e.isHighImpact && (symbol.contains(e.currency) || e.currency == "USD") {
+            let wait = e.date.timeIntervalSinceNow - 1800
+            guard wait > 1 else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = L("هەواڵی گرنگ دوای ٣٠ خولەک")
+            c.body = "\(e.currency) · \(e.title)"
+            c.sound = .default
+            let id = "news-\(Int(e.date.timeIntervalSince1970))-\(e.currency)-\(e.title)"
+            ids.append(id)
+            center.add(UNNotificationRequest(identifier: id, content: c,
+                                             trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
+        }
+        def.set(ids, forKey: "newsIds")
     }
 
     private var candleCache: [Timeframe: [Candle]] = [:]
@@ -138,7 +163,7 @@ final class TradingViewModel: ObservableObject {
             // لە دۆخی Live دا هەرگیز داتای ساختە پیشان نادرێت
             chartCandles = []
             rsiValues = []
-            statusMessage = "بارکردنی \(tf.displayName)..."
+            statusMessage = "\(L("بارکردنی")) \(tf.displayName)..."
             Task { await fetchTimeframeIfPossible(tf) }
             return
         }
@@ -166,7 +191,7 @@ final class TradingViewModel: ObservableObject {
         }
 
         isLoading = true
-        statusMessage = "داتا بار دەبێت..."
+        statusMessage = L("داتا بار دەبێت...")
         applySettingsToEngines()
 
         let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
@@ -235,9 +260,9 @@ final class TradingViewModel: ObservableObject {
             }
             if isDemoMode || m30Candles.isEmpty || h1Candles.isEmpty {
                 setupDemoMode(symbol: symbol)
-                statusMessage = "هەڵە: \(error.localizedDescription) — Live Demo"
+                statusMessage = "\(L("هەڵە")): \(error.localizedDescription) — Live Demo"
             } else {
-                statusMessage = "Live (کۆن): \(error.localizedDescription)"
+                statusMessage = "Live (\(L("کۆن"))): \(error.localizedDescription)"
             }
             if wsManager == nil && !isDemoMode {
                 reconnectWebSocketIfNeeded()
@@ -309,7 +334,7 @@ final class TradingViewModel: ObservableObject {
         } catch {
             if case MarketDataError.rateLimited = error {
                 apiBackoffUntil = Date().addingTimeInterval(90)
-                statusMessage = "\(tf.displayName) Live · سنووری API"
+                statusMessage = "\(tf.displayName) Live · \(L("سنووری API"))"
             }
         }
     }
@@ -500,7 +525,7 @@ final class TradingViewModel: ObservableObject {
                 applyTick(price: price, timestampMs: Int64(Date().timeIntervalSince1970 * 1000), source: .restPoll)
             } catch {
                 apiBackoffUntil = Date().addingTimeInterval(10)
-                feedSource = "پەیوەندی پچڕا"
+                feedSource = L("پەیوەندی پچڕا")
             }
         }
     }
@@ -675,6 +700,10 @@ final class TradingViewModel: ObservableObject {
 
         signals = found.sorted { $0.time > $1.time }
         zones = engine.visibleZones
+        if !isDemoMode {
+            HistoryStore.record(signals, symbol: UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD",
+                                dataStart: m5Candles.first?.time ?? .max) { outcome($0) }
+        }
         updateNewsSafety()
         if newsSafe { notifyIfNew(signals.first) }
     }

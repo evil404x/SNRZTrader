@@ -14,13 +14,13 @@ struct ConfirmationView: View {
                 }
                 .frame(maxWidth: .infinity).modifier(Card())
 
-                Text("پشکنینەکان").font(.headline)
+                Text(L("پشکنینەکان")).font(.headline)
                 HStack(spacing: 12) {
                     tile("RSI (\(vm.selectedTimeframe.displayName))", String(format: "%.1f", vm.currentRSI), rsiOK)
-                    tile("هەواڵ", vm.newsSafe ? "ئارامە" : "مەترسی", vm.newsSafe)
+                    tile(L("هەواڵ"), vm.newsSafe ? L("ئارامە") : L("مەترسی"), vm.newsSafe)
                 }
 
-                Text("زۆنە چالاکەکان (\(zones.count))").font(.headline)
+                Text("\(L("زۆنە چالاکەکان")) (\(zones.count))").font(.headline)
                 ForEach(zones) { z in
                     HStack {
                         Capsule().fill(z.dir == 1 ? Theme.accent : .orange).frame(width: 4, height: 38)

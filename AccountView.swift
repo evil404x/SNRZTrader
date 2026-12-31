@@ -7,6 +7,7 @@ struct AccountView: View {
     @State private var email = ""
     @State private var user = ""
     @State private var pass = ""
+    @State private var code = ""
 
     var body: some View {
         ScrollView {
@@ -31,35 +32,39 @@ struct AccountView: View {
                 .background(me.vip ? Theme.gold : Theme.accent, in: Circle())
             Text(me.username).font(.title2.bold())
             Text(me.email).font(.subheadline).foregroundStyle(.secondary)
-            Label(me.vip ? "ئەندامی VIP" : "هەژماری ئاسایی", systemImage: me.vip ? "crown.fill" : "person.fill")
+            Label(me.vip ? L("ئەندامی VIP") : L("هەژماری ئاسایی"), systemImage: me.vip ? "crown.fill" : "person.fill")
                 .font(.caption.bold()).foregroundStyle(me.vip ? Theme.gold : .secondary)
         }
         .frame(maxWidth: .infinity).padding(24)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 24))
-        main("نوێکردنەوە") { Task { await account.refresh() } }
-        Button("چوونەدەرەوە", role: .destructive) { account.logout() }.padding(8)
+        TextField(L("کۆدی VIP"), text: $code)
+            .textInputAutocapitalization(.characters).autocorrectionDisabled()
+            .padding(15).background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        main(L("چالاککردنی کۆد")) { Task { await account.redeem(code); code = "" } }
+        Button(L("نوێکردنەوە")) { Task { await account.refresh() } }.tint(Theme.accent)
+        Button(L("چوونەدەرەوە"), role: .destructive) { account.logout() }.padding(8)
     }
 
     @ViewBuilder private var login: some View {
-        Text(register ? "هەژماری نوێ" : "بەخێربێیتەوە").font(.largeTitle.bold())
+        Text(register ? L("هەژماری نوێ") : L("بەخێربێیتەوە")).font(.largeTitle.bold())
         Picker("", selection: $register) {
-            Text("چوونەژوورەوە").tag(false)
-            Text("تۆمارکردن").tag(true)
+            Text(L("چوونەژوورەوە")).tag(false)
+            Text(L("تۆمارکردن")).tag(true)
         }.pickerStyle(.segmented)
         Group {
-            TextField(register ? "ئیمێل" : "ئیمێل یان یوزەر", text: $email)
-            if register { TextField("یوزەر", text: $user) }
-            SecureField("پاسوۆرد", text: $pass)
+            TextField(register ? L("ئیمێل") : L("ئیمێل یان یوزەر"), text: $email)
+            if register { TextField(L("یوزەر"), text: $user) }
+            SecureField(L("پاسوۆرد"), text: $pass)
         }
         .textInputAutocapitalization(.never).autocorrectionDisabled()
         .padding(15).background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
-        main(register ? "دروستکردنی هەژمار" : "بچۆ ژوورەوە") {
+        main(register ? L("دروستکردنی هەژمار") : L("بچۆ ژوورەوە")) {
             Task {
                 await account.submit(register ? "register" : "login",
                     register ? ["email": email, "username": user, "password": pass] : ["login": email, "password": pass])
             }
         }
-        Button("بەردەوامبە بە Google") { account.google() }.tint(Theme.accent)
+        Button(L("بەردەوامبە بە Google")) { account.google() }.tint(Theme.accent)
     }
 
     private func main(_ title: String, _ action: @escaping () -> Void) -> some View {

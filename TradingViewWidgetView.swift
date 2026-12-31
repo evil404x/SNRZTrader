@@ -66,7 +66,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
         }
     }
 
-    static let html = """
+    static var html: String { """
     <!DOCTYPE html><html><head>
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
     <style>
@@ -75,7 +75,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
     #z div{position:absolute;left:0;right:64px;font:9px -apple-system;text-align:right}
     #m{position:absolute;top:40%;width:100%;text-align:center;color:#888;font:13px -apple-system}
     </style></head><body>
-    <div id="c"></div><div id="z"></div><div id="cd" style="position:absolute;right:0;z-index:4;color:#fff;text-align:center;font:11px ui-monospace;padding:2px 0;pointer-events:none;display:none"></div><div id="lg" style="position:absolute;top:68px;left:8px;z-index:2;color:#aab;font:10px ui-monospace;pointer-events:none"></div><div id="m">چارت بار دەبێت...</div>
+    <div id="c"></div><div id="z"></div><div id="cd" style="position:absolute;right:0;z-index:4;color:#fff;text-align:center;font:11px ui-monospace;padding:2px 0;pointer-events:none;display:none"></div><div id="lg" style="position:absolute;top:68px;left:8px;z-index:2;color:#aab;font:10px ui-monospace;pointer-events:none"></div><div id="m">\(L("چارت بار دەبێت..."))</div>
     <script>
     const G={60:'M1',300:'M5',600:'M5',900:'M15',1200:'M5',1800:'M30',3600:'H1',14400:'H4',86400:'D',604800:'W'}, hist={}, off=-new Date().getTimezoneOffset()*60; let step=0;
     let chart, s, data, key, lines=[], zones=[], times=[], bars=[], e20, e50, hover=null, ema=localStorage.getItem('ema')==='1';
@@ -88,7 +88,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
       const t=document.createElement('script');
       t.src='https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js';
       t.onload=init;
-      t.onerror=()=>{t.remove();m.textContent='ئینتەرنێت نییە، دووبارە هەوڵ دەدرێت...';setTimeout(load,3000)};
+      t.onerror=()=>{t.remove();m.textContent='\(L("ئینتەرنێت نییە، دووبارە هەوڵ دەدرێت..."))';setTimeout(load,3000)};
       document.head.appendChild(t);
     }
     function init(){
@@ -119,7 +119,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
         }).catch(()=>setTimeout(()=>delete hist[hk],10000));}
       if(k.length&&hist[hk]) k=hist[hk].filter(x=>x.time<k[0].time).concat(k);
       const fresh=data.key!==key;
-      m.textContent=k.length?'':'داتا بار دەبێت...';
+      m.textContent=k.length?'':'\(L("داتا بار دەبێت..."))';
       if(!k.length){s.setData([]);times=[];key=null;}
       else{
         const n=times.length;
@@ -167,5 +167,5 @@ struct TradingViewWidgetView: UIViewRepresentable {
     }
     load();
     </script></body></html>
-    """
+    """ }
 }

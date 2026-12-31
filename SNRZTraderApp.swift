@@ -13,10 +13,13 @@ struct SNRZTraderApp: App {
         UserDefaults.standard.set(false, forKey: "demoMode")
     }
 
+    @AppStorage("lang") private var lang = "ku"
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(viewModel)
+                .id(lang)
         }
     }
 }

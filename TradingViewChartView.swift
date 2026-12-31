@@ -64,7 +64,7 @@ struct TradingViewChartView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 if vm.isDemoMode {
-                    Text("DEMO — داتای هەڕەمەکی، ترەیدی پێ مەکە")
+                    Text(L("DEMO — داتای هەڕەمەکی، ترەیدی پێ مەکە"))
                         .font(.caption2.bold())
                         .foregroundColor(.orange)
                 }
@@ -84,7 +84,7 @@ struct TradingViewChartView: View {
                         .font(.caption.monospaced())
                         .foregroundColor(.white)
                 } else {
-                    Text(UserDefaults.standard.bool(forKey: "isVIP") ? "هێشتا هیچ سیگنالێک نییە" : "🔒 سیگنال تەنها بۆ VIP")
+                    Text(UserDefaults.standard.bool(forKey: "isVIP") ? L("هێشتا هیچ سیگنالێک نییە") : L("🔒 سیگنال تەنها بۆ VIP"))
                         .font(.caption)
                         .foregroundColor(.gray)
                 }

@@ -8,10 +8,10 @@ enum MarketDataError: LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .missingAPIKey: return "API Key دانەنراوە"
-        case .rateLimited: return "سنووری API تەواو بووە — چاوەڕێ بکە"
+        case .missingAPIKey: return L("API Key دانەنراوە")
+        case .rateLimited: return L("سنووری API تەواو بووە — چاوەڕێ بکە")
         case .apiError(let msg): return msg
-        case .noData: return "هیچ داتایەک وەرنەگیرا"
+        case .noData: return L("هیچ داتایەک وەرنەگیرا")
         }
     }
 }
@@ -73,7 +73,7 @@ struct MarketDataService: Sendable {
 
         let resp = try JSONDecoder().decode(TDResponse.self, from: data)
         if let status = resp.status?.lowercased(), status == "error" {
-            let msg = resp.message ?? "هەڵەی API"
+            let msg = resp.message ?? L("هەڵەی API")
             if msg.lowercased().contains("credits") || msg.lowercased().contains("limit") {
                 throw MarketDataError.rateLimited
             }

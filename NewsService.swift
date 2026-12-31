@@ -14,7 +14,7 @@ struct NewsService: Sendable {
 
 struct NewsView: View {
     @State private var events: [NewsEvent] = []
-    @State private var status = "بار دەبێت..."
+    @State private var status = L("بار دەبێت...")
 
     var body: some View {
         NavigationView {
@@ -35,10 +35,10 @@ struct NewsView: View {
                 }
             }
             .themed()
-            .navigationTitle("هەواڵەکانی هەفتە")
+            .navigationTitle(L("هەواڵەکانی هەفتە"))
             .task {
-                do { events = try await NewsService().fetchUpcomingNews(); status = "هەواڵ نییە" }
-                catch { status = "هەواڵ بەردەست نییە" }
+                do { events = try await NewsService().fetchUpcomingNews(); status = L("هەواڵ نییە") }
+                catch { status = L("هەواڵ بەردەست نییە") }
             }
         }
     }

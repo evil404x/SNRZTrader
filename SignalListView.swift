@@ -11,18 +11,18 @@ struct SignalListView: View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 HStack {
-                    Text("\(signals.count) سیگنال · \(activeZonesCount) زۆن").foregroundStyle(.secondary)
+                    Text("\(signals.count) \(L("سیگنال")) · \(activeZonesCount) \(L("زۆن"))").foregroundStyle(.secondary)
                     Spacer()
                     if let onReload { Button(action: onReload) { Image(systemName: "arrow.clockwise") }.tint(Theme.accent) }
                 }
-                if isDemo { Text("DEMO — داتای ساختە، ترەیدی پێ مەکە").font(.caption).foregroundStyle(.orange) }
-                if signals.isEmpty { Text(UserDefaults.standard.bool(forKey: "isVIP") ? "هێشتا سیگنال نییە" : "🔒 سیگنالەکان تەنها بۆ VIP ـن").foregroundStyle(.secondary).padding(.top, 60) }
+                if isDemo { Text(L("DEMO — داتای ساختە، ترەیدی پێ مەکە")).font(.caption).foregroundStyle(.orange) }
+                if signals.isEmpty { Text(UserDefaults.standard.bool(forKey: "isVIP") ? L("هێشتا سیگنال نییە") : L("🔒 سیگنالەکان تەنها بۆ VIP ـن")).foregroundStyle(.secondary).padding(.top, 60) }
                 ForEach(signals) { s in
                     let o = vm.outcome(s)
                     card(s).opacity(o == 0 ? 1 : 0.45)
                         .overlay(alignment: .top) {
                             if o != 0 {
-                                Text(o == 1 ? "بەسەرچوو · TP ✓" : "بەسەرچوو · SL ✕").font(.caption.bold())
+                                Text(o == 1 ? L("بەسەرچوو · TP ✓") : L("بەسەرچوو · SL ✕")).font(.caption.bold())
                                     .foregroundStyle(.black).padding(.horizontal, 10).padding(.vertical, 4)
                                     .background(o == 1 ? Theme.accent : Theme.sell, in: Capsule()).offset(y: -6)
                             }

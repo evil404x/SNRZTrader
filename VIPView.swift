@@ -10,10 +10,10 @@ struct VIPView: View {
             List {
                 if account.me?.vip == true {
                     if vm.isDemoMode {
-                        Text("DEMO — داتای هەڕەمەکی، ترەیدی پێ مەکە")
+                        Text(L("DEMO — داتای هەڕەمەکی، ترەیدی پێ مەکە"))
                             .foregroundColor(.orange)
                     }
-                    Section("هەموو سیگنالەکان (\(vm.signals.count))") {
+                    Section("\(L("هەموو سیگنالەکان")) (\(vm.signals.count))") {
                         ForEach(vm.signals) { s in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("\(s.isBuy ? "BUY" : "SELL") · \(s.name)")
@@ -27,7 +27,7 @@ struct VIPView: View {
                             }
                         }
                     }
-                    Section("زۆنە چالاکەکان") {
+                    Section(L("زۆنە چالاکەکان")) {
                         ForEach(vm.zones.filter { !$0.dead }) { z in
                             HStack {
                                 Text(z.name()).font(.caption.bold())
@@ -39,11 +39,11 @@ struct VIPView: View {
                     }
                 }
                 if let me = account.me {
-                    Section("هەژمار") {
+                    Section(L("هەژمار")) {
                         Text("\(me.username) · \(me.email)")
-                        if !me.vip { Label(UserDefaults.standard.string(forKey: "vipText") ?? "VIP چالاک نییە", systemImage: "lock.fill") }
-                        Button("نوێکردنەوە") { Task { await account.refresh() } }
-                        Button("چوونەدەرەوە", role: .destructive) { account.logout() }
+                        if !me.vip { Label(UserDefaults.standard.string(forKey: "vipText") ?? L("VIP چالاک نییە"), systemImage: "lock.fill") }
+                        Button(L("نوێکردنەوە")) { Task { await account.refresh() } }
+                        Button(L("چوونەدەرەوە"), role: .destructive) { account.logout() }
                     }
                 } else {
                     LoginSections(account: account)

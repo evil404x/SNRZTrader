@@ -15,7 +15,7 @@ struct ContentView: View {
     @State private var lock = ""
     @State private var showNews = false
 
-    private let tabs = [("chart.xyaxis.line", "چارت"), ("bell.fill", "سیگنال"), ("checkmark.shield", "پشتڕاستکردن"), ("gearshape", "ڕێکخستن"), ("person.crop.circle", "هەژمار")]
+    private var tabs: [(String, String)] { [("chart.xyaxis.line", L("چارت")), ("bell.fill", L("سیگنال")), ("checkmark.shield", L("پشتڕاستکردن")), ("wrench.and.screwdriver", L("ئامرازەکان")), ("gearshape", L("ڕێکخستن")), ("person.crop.circle", L("هەژمار"))] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,8 +47,9 @@ struct ContentView: View {
                                    isDemo: vm.isDemoMode, onReload: { vm.reload() })
                 }
                 page(2) { ConfirmationView() }
-                page(3) { SettingsView() }
-                page(4) { AccountView() }
+                page(3) { ToolsView() }
+                page(4) { SettingsView() }
+                page(5) { AccountView() }
             }
 
             HStack(spacing: 4) {
@@ -84,8 +85,8 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg.ignoresSafeArea())
             }
         }
-        .alert("پەیام", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { seenMsg = message; message = "" } })) {
-            Button("باشە") {}
+        .alert(L("پەیام"), isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { seenMsg = message; message = "" } })) {
+            Button(L("باشە")) {}
         } message: { Text(message) }
         .task {
             await AccountStore().refresh()

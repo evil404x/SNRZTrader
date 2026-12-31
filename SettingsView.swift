@@ -11,6 +11,9 @@ struct SettingsView: View {
     @AppStorage("requireMomentum") var requireMomentum = true
     @AppStorage("requireNews") var requireNews = true
 
+    @AppStorage("newsAlert") var newsAlert = true
+    @AppStorage("lang") var lang = "ku"
+
     @State private var keyDraft = ""
     @State private var applied: String?
 
@@ -22,22 +25,33 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("بازاڕ") {
-                    Picker("جووتە دراو", selection: $symbol) {
+                Section("زمان / اللغة / Language") {
+                    Picker("", selection: $lang) {
+                        Text("کوردی").tag("ku")
+                        Text("العربية").tag("ar")
+                        Text("English").tag("en")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section(L("بازاڕ")) {
+                    Picker(L("جووتە دراو"), selection: $symbol) {
                         ForEach(symbols.contains(symbol) ? symbols : symbols + [symbol], id: \.self) { Text($0) }
                     }
                 }
 
-                Section("فلتەرەکانی سیگنال") {
-                    Toggle("سیگنال لەسەر VS/VRی پشتڕاستکراو", isOn: $freshSig)
-                    Toggle("ئاراستەی H1", isOn: $useTrend)
-                    Toggle("هەواڵی گرنگ", isOn: $requireNews)
+                Section(L("فلتەرەکانی سیگنال")) {
+                    Toggle(L("سیگنال لەسەر VS/VRی پشتڕاستکراو"), isOn: $freshSig)
+                    Toggle(L("ئاراستەی H1"), isOn: $useTrend)
+                    Toggle(L("هەواڵی گرنگ"), isOn: $requireNews)
+                    Toggle(L("ئاگادارکردنەوە پێش هەواڵ"), isOn: $newsAlert)
+                        .onChange(of: newsAlert) { _ in vm.scheduleNewsAlerts() }
                 }
 
-                Section("دۆخ") {
-                    HStack { Text("سەرچاوە"); Spacer(); Text(vm.feedSource).foregroundColor(.gray) }
+                Section(L("دۆخ")) {
+                    HStack { Text(L("سەرچاوە")); Spacer(); Text(vm.feedSource).foregroundColor(.gray) }
                     Text(vm.statusMessage).font(.caption).foregroundColor(.gray)
-                    Button("نوێکردنەوەی داتا") { vm.reload() }
+                    Button(L("نوێکردنەوەی داتا")) { vm.reload() }
                 }
 
                 Section {
@@ -46,7 +60,7 @@ struct SettingsView: View {
 
             }
             .themed()
-            .navigationTitle("ڕێکخستن")
+            .navigationTitle(L("ڕێکخستن"))
             .onAppear {
                 keyDraft = apiKey
                 if applied == nil { applied = signature }
