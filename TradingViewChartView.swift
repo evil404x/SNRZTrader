@@ -215,24 +215,39 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
 @MainActor
 struct TradingViewChartView: View {
     @EnvironmentObject var vm: TradingViewModel
+    @AppStorage("showTradingView") private var showTradingView = true
+    @AppStorage("symbol") private var symbol = "XAU/USD"
 
     var body: some View {
         VStack(spacing: 0) {
             headerControls
             Divider().background(Color.white.opacity(0.1))
-            TVChartViewRepresentable(
-                candles: vm.chartCandles,
-                signals: vm.signals,
-                timeframe: vm.selectedTimeframe
-            )
-            .overlay(alignment: .topLeading) { ohlcLegend }
-            .background(Color.black)
+            if showTradingView {
+                TradingViewWidgetView(symbol: symbol, timeframe: vm.selectedTimeframe)
+            } else {
+                TVChartViewRepresentable(
+                    candles: vm.chartCandles,
+                    signals: vm.signals,
+                    timeframe: vm.selectedTimeframe
+                )
+                .overlay(alignment: .topLeading) { ohlcLegend }
+                .background(Color.black)
+            }
         }
         .background(Color.black)
     }
 
     private var headerControls: some View {
         VStack(spacing: 6) {
+            Picker("چارت", selection: $showTradingView) {
+                Text("TradingView").tag(true)
+                Text("سیگنالی SNRZ").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+
+            if !showTradingView {
             HStack(spacing: 8) {
                 Circle()
                     .fill(vm.isDemoMode ? Color.orange : (vm.isRealtimeConnected ? Color.green : Color.gray))
@@ -254,7 +269,7 @@ struct TradingViewChartView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.top, 8)
+            }
 
             HStack(spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -277,7 +292,7 @@ struct TradingViewChartView: View {
                     .padding(.leading, 10)
                 }
 
-                if vm.livePrice > 0 {
+                if !showTradingView && vm.livePrice > 0 {
                     Text(String(format: "%.2f", vm.livePrice))
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundColor(vm.chartCandles.last?.isBullish == true ? .black : .white)
