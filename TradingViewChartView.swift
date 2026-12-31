@@ -1,6 +1,10 @@
 import SwiftUI
 import LightweightCharts
 
+// UIViewRepresentable خۆی جۆرێکی بە ناوی LayoutOptions هەیە،
+// بۆیە لە دەرەوەی struct ـەکە ناوێکی تر بە جۆرەکەی پاکێجەکە دەدەین.
+private typealias ChartLayoutOptions = LayoutOptions
+
 // MARK: - TradingView Lightweight Charts Wrapper
 
 @MainActor
@@ -12,7 +16,7 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         let chart = LightweightCharts()
 
         // ✅ LayoutOptions ی پاکێجەکە (نەک یەکەی SwiftUI)
-        var layout = LayoutOptions()
+        var layout = ChartLayoutOptions()
         layout.background = .solid(color: "#000000")
         layout.textColor = "#9CA3AF"
         layout.attributionLogo = true
