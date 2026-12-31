@@ -48,42 +48,57 @@ enum Proximity {
 
 // MARK: - دەنگی کوردی (دەنگی تۆمارکراوی خۆت)
 @MainActor
-final class Voice {
+final class Voice: ObservableObject {
     static let shared = Voice()
+    @Published var status = ""
     private var player: AVAudioPlayer?
     private var recorder: AVAudioRecorder?
     private func url(_ n: String) -> URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(n + ".m4a")
     }
     func play(_ n: String) {
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        player = try? AVAudioPlayer(contentsOf: url(n))
-        player?.play()
+        guard FileManager.default.fileExists(atPath: url(n).path) else { status = "هێشتا هیچ دەنگێک تۆمار نەکراوە"; return }
+        do {
+            recorder?.stop()
+            try AVAudioSession.sharedInstance().setCategory(.playback)
+            try AVAudioSession.sharedInstance().setActive(true)
+            player = try AVAudioPlayer(contentsOf: url(n))
+            player?.volume = 1
+            status = player?.play() == true ? "لێدەدرێت…" : "لێنەدرا"
+        } catch { status = "هەڵە: \(error.localizedDescription)" }
     }
     func record(_ n: String) {
         AVAudioSession.sharedInstance().requestRecordPermission { @Sendable ok in
-            Task { @MainActor in
-                guard ok else { return }
-                try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, options: .defaultToSpeaker)
-                try? AVAudioSession.sharedInstance().setActive(true)
-                self.recorder = try? AVAudioRecorder(url: self.url(n), settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1])
-                self.recorder?.record(forDuration: 4)
-            }
+            Task { @MainActor in self.start(n, allowed: ok) }
         }
+    }
+    private func start(_ n: String, allowed: Bool) {
+        guard allowed else { status = "مایکرۆفۆن ڕێگەپێدراو نییە: Settings > SNRZ Trader > Microphone"; return }
+        do {
+            player?.stop()
+            try AVAudioSession.sharedInstance().setCategory(.playAndRecord, options: .defaultToSpeaker)
+            try AVAudioSession.sharedInstance().setActive(true)
+            recorder = try AVAudioRecorder(url: url(n), settings: [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 44100.0, AVNumberOfChannelsKey: 1])
+            guard recorder?.record(forDuration: 4) == true else { status = "تۆمارکردن دەستی پێ نەکرد"; return }
+            status = "🔴 قسە بکە… (٤ چرکە)"
+            Task { try? await Task.sleep(nanoseconds: 4_200_000_000); status = "✅ تۆمار کرا، ▶︎ دابگرە" }
+        } catch { status = "هەڵە: \(error.localizedDescription)" }
     }
 }
 
 struct VoiceView: View {
+    @ObservedObject private var voice = Voice.shared
     var body: some View {
         List {
             ForEach([("buy", "BUY"), ("sell", "SELL")], id: \.0) { n, title in
                 HStack {
                     Text(title).bold()
                     Spacer()
-                    Button("تۆمارکردن (٤ چرکە)") { Voice.shared.record(n) }.buttonStyle(.borderless)
-                    Button { Voice.shared.play(n) } label: { Image(systemName: "play.fill") }.buttonStyle(.borderless)
+                    Button("تۆمارکردن (٤ چرکە)") { voice.record(n) }.buttonStyle(.borderless)
+                    Button { voice.play(n) } label: { Image(systemName: "play.fill").padding(8) }.buttonStyle(.borderless)
                 }
             }
+            if !voice.status.isEmpty { Text(voice.status) }
         }.themed().navigationTitle("دەنگی کوردی")
     }
 }
@@ -227,25 +242,38 @@ struct ReplayView: View {
 
 // MARK: - فیلمی سیگنال
 struct MovieView: View {
-    let signal: Signal
-    let all: [Candle]
+    // وێنەیەکی جێگیر لە کاتی کردنەوەدا، بۆ ئەوەی نوێبوونەوەی نرخ فیلمەکە تێک نەدات
+    @State private var signal: Signal
+    @State private var part: [Candle]
+    @State private var entryIndex: Int
     @State private var shown = 1
-    private let timer = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
-    var body: some View {
-        let at = all.firstIndex { $0.time >= signal.time } ?? all.count - 1
+    @State private var run = 0
+
+    init(signal: Signal, all: [Candle]) {
+        let at = all.lastIndex { $0.time <= signal.time } ?? 0
         let from = max(0, at - 60), to = min(all.count, at + 30)
-        let part = from < to ? Array(all[from..<to]) : []
-        let entryIndex = at - from
+        _signal = State(initialValue: signal)
+        _part = State(initialValue: from < to ? Array(all[from..<to]) : [])
+        _entryIndex = State(initialValue: at - from)
+    }
+    var body: some View {
         VStack(spacing: 14) {
-            CandleCanvas(candles: Array(part.prefix(shown)), slots: part.count,
-                         lines: shown > entryIndex ? [(signal.entry, .black), (signal.tp, .green), (signal.sl, .red)] : [],
-                         zone: signal.zTop.isNaN ? nil : (signal.zTop, signal.zBot))
-            Text(shown <= entryIndex ? "نرخ بەرەو زۆنەکە دەجوڵێت…" : "کۆنفێرم: \(signal.name)").font(.k(.headline))
-            Button("دووبارە") { shown = 1 }
+            if part.isEmpty { Text("داتای کاندڵی M5 نییە") } else {
+                CandleCanvas(candles: Array(part.prefix(shown)), slots: part.count,
+                             lines: shown > entryIndex ? [(signal.entry, .black), (signal.tp, .green), (signal.sl, .red)] : [],
+                             zone: signal.zTop.isNaN ? nil : (signal.zTop, signal.zBot))
+                Text(shown <= entryIndex ? "نرخ بەرەو زۆنەکە دەجوڵێت…" : "کۆنفێرم: \(signal.name)").font(.k(.headline))
+                Button("دووبارە") { shown = 1; run += 1 }.buttonStyle(.borderedProminent)
+            }
             Spacer()
         }
         .padding().background(Theme.bg).navigationTitle("فیلمی سیگنال")
-        .onReceive(timer) { _ in if shown < part.count { shown += 1 } }
+        .task(id: run) {
+            while shown < part.count && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                shown += 1
+            }
+        }
     }
 }
 
@@ -254,7 +282,8 @@ struct MovieListView: View {
     var body: some View {
         List {
             if vm.visibleSignals.isEmpty { Text("هیچ سیگنالێک نییە") }
-            ForEach(vm.visibleSignals) { s in
+            // کات وەک ناسنامە: id ی سیگنال لە هەر هەژمارکردنێکدا دەگۆڕێت
+            ForEach(vm.visibleSignals, id: \.time) { s in
                 NavigationLink("\(s.isBuy ? "BUY" : "SELL") \(date(s.time).formatted(date: .abbreviated, time: .shortened))") {
                     MovieView(signal: s, all: vm.m5Candles)
                 }
