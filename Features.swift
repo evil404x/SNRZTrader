@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import AVFoundation
 import UserNotifications
 
@@ -46,6 +47,7 @@ enum Proximity {
 }
 
 // MARK: - دەنگی کوردی (دەنگی تۆمارکراوی خۆت)
+@MainActor
 final class Voice {
     static let shared = Voice()
     private var player: AVAudioPlayer?
@@ -59,8 +61,8 @@ final class Voice {
         player?.play()
     }
     func record(_ n: String) {
-        AVAudioSession.sharedInstance().requestRecordPermission { ok in
-            DispatchQueue.main.async {
+        AVAudioSession.sharedInstance().requestRecordPermission { @Sendable ok in
+            Task { @MainActor in
                 guard ok else { return }
                 try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, options: .defaultToSpeaker)
                 try? AVAudioSession.sharedInstance().setActive(true)
