@@ -279,16 +279,24 @@ struct MovieView: View {
 
 struct MovieListView: View {
     @EnvironmentObject var vm: TradingViewModel
+    // سیگنالی هەڵبژێردراو لێرە هەڵدەگیرێت، بۆیە نوێبوونەوەی لیستەکە دایناخات
+    @State private var selected: Signal?
     var body: some View {
         List {
             if vm.visibleSignals.isEmpty { Text("هیچ سیگنالێک نییە") }
-            // کات وەک ناسنامە: id ی سیگنال لە هەر هەژمارکردنێکدا دەگۆڕێت
             ForEach(vm.visibleSignals, id: \.time) { s in
-                NavigationLink("\(s.isBuy ? "BUY" : "SELL") \(date(s.time).formatted(date: .abbreviated, time: .shortened))") {
-                    MovieView(signal: s, all: vm.m5Candles)
+                Button("\(s.isBuy ? "BUY" : "SELL") \(date(s.time).formatted(date: .abbreviated, time: .shortened))") {
+                    selected = s
                 }
             }
-        }.themed().navigationTitle("فیلمی سیگنال")
+        }
+        .themed().navigationTitle("فیلمی سیگنال")
+        .sheet(item: $selected) { s in
+            NavigationView {
+                MovieView(signal: s, all: vm.m5Candles)
+                    .toolbar { Button("داخستن") { selected = nil } }
+            }
+        }
     }
 }
 
