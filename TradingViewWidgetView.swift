@@ -29,7 +29,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
             "key": "\(symbol)|\(vm.selectedTimeframe.displayName)",
             "candles": vm.chartCandles.map { ["time": sec($0.time), "open": $0.open, "high": $0.high, "low": $0.low, "close": $0.close] },
             "signals": vm.visibleSignals.filter { vm.outcome($0) == 0 }.map { ["time": sec($0.time), "buy": $0.isBuy, "entry": $0.entry, "sl": $0.sl, "tp": $0.tp] },
-            "zones": vm.zones.filter { !$0.dead }.map { ["top": $0.top, "bot": $0.bot, "buy": $0.dir == 1, "name": $0.name()] }
+            "zones": vm.zones.filter { !$0.dead }.map { ["top": $0.top, "bot": $0.bot, "buy": $0.dir == 1, "name": $0.name(), "from": sec($0.from)] }
         ]
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
            let json = String(data: data, encoding: .utf8), json != c.last {
@@ -104,7 +104,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
       const lo={lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false};
       e20=chart.addLineSeries({...lo,color:'#f2c45a'});e50=chart.addLineSeries({...lo,color:'#4c8dff'});
       chart.subscribeCrosshairMove(p=>hover=p.time?p.seriesData.get(s):null);
-      draw(); DInit(); frame();
+      applyTheme(); draw(); DInit(); frame();
     }
     function update(d){data=d; if(s)draw();}
     function resetView(){if(!s)return;chart.priceScale('right').applyOptions({autoScale:true});chart.timeScale().resetTimeScale();chart.timeScale().scrollToRealTime();}
@@ -144,14 +144,15 @@ struct TradingViewWidgetView: UIViewRepresentable {
       if(g)[['ENTRY',g.entry,'#ddd'],['SL',g.sl,'#ef5350'],['TP',g.tp,'#26a69a']].forEach(a=>lines.push(s.createPriceLine({title:a[0],price:a[1],color:a[2],lineStyle:2,lineWidth:1})));
       z.innerHTML='';
       zones=data.zones.map(o=>{
-        const e=document.createElement('div'), col=o.buy?'38,166,154':'255,152,0';
-        e.style.background='rgba('+col+',.13)'; e.style.color='rgb('+col+')'; e.textContent=o.name;
+        const e=document.createElement('div'), col=o.buy?theme.zb:theme.zs;
+        e.style.background=col+'2b'; e.style.color=col; e.style.borderLeft='2px solid '+col; e.textContent=o.name;
         z.appendChild(e); return [e,o];
       });
     }
     function frame(){
       for(const [e,o] of zones){
-        const a=s.priceToCoordinate(o.top), b=s.priceToCoordinate(o.bot), ok=a!==null&&b!==null&&times.length;
+        const a=s.priceToCoordinate(o.top), b=s.priceToCoordinate(o.bot), x=times.length>1&&step?x0()+toIdx(o.from)*gap()-gap()/2:0, ok=a!==null&&b!==null&&times.length>1&&x<innerWidth-chart.priceScale('right').width();
+        e.style.left=Math.max(0,x)+'px';
         e.style.display=ok?'block':'none';
         if(ok){e.style.top=a+'px';e.style.height=Math.max(b-a,2)+'px';e.style.right=chart.priceScale('right').width()+'px';}
       }

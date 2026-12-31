@@ -5,12 +5,33 @@ let apiURL = "https://kivorabrands.com/api.php"
 
 struct Me: Decodable { let email, username: String; let vip: Bool }
 
+struct ProfileInfo: Decodable {
+    struct Login: Decodable, Hashable { let model, ip, seen: String; let me: Bool }
+    let avatar: String
+    let haspass, google: Bool
+    let logins: [Login]
+}
+
 @MainActor
 final class AccountStore: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published var me: Me? {
         didSet { UserDefaults.standard.set(me?.vip == true, forKey: "isVIP") }
     }
     @Published var message = ""
+    @Published var info: ProfileInfo?
+
+    func loadInfo() async {
+        if let d = try? await call("profile") { info = try? JSONDecoder().decode(ProfileInfo.self, from: d) }
+    }
+
+    func change(_ action: String, _ body: [String: String]) async -> Bool {
+        do {
+            let d = try await call(action, body)
+            if let t = (try? JSONDecoder().decode([String: String].self, from: d))?["token"] { token = t }
+            if action == "delete" { logout() } else { await refresh(); await loadInfo(); message = L("پاشەکەوت کرا ✓") }
+            return true
+        } catch { message = error.localizedDescription; return false }
+    }
     private var token: String {
         get { Vault.get("token") ?? UserDefaults.standard.string(forKey: "authToken") ?? "" }
         set { Vault.set("token", newValue); UserDefaults.standard.removeObject(forKey: "authToken") }
@@ -21,6 +42,7 @@ final class AccountStore: NSObject, ObservableObject, ASWebAuthenticationPresent
         var r = URLRequest(url: URL(string: "\(apiURL)?a=\(action)")!)
         r.setValue(token, forHTTPHeaderField: "X-Token")
         r.setValue(Vault.device, forHTTPHeaderField: "X-Device")
+        r.setValue(deviceModel, forHTTPHeaderField: "X-Model")
         if let body { r.httpMethod = "POST"; r.httpBody = try JSONEncoder().encode(body) }
         let (data, response) = try await URLSession.shared.data(for: r)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -63,7 +85,7 @@ final class AccountStore: NSObject, ObservableObject, ASWebAuthenticationPresent
         } catch { message = error.localizedDescription }
     }
 
-    func logout() { token = ""; me = nil }
+    func logout() { token = ""; me = nil; info = nil; message = "" }
 
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         MainActor.assumeIsolated {

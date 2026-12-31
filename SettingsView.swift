@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("demoMode") var demoMode = false
     @AppStorage("freshSig") var freshSig = true
     @AppStorage("useTrend") var useTrend = true
+    @AppStorage("rejectSig") var rejectSig = true
     @AppStorage("requireRSI") var requireRSI = true
     @AppStorage("requireMomentum") var requireMomentum = true
     @AppStorage("requireNews") var requireNews = true
@@ -19,7 +20,7 @@ struct SettingsView: View {
 
     private let symbols = ["XAU/USD", "XAG/USD", "EUR/USD", "GBP/USD", "USD/JPY", "BTC/USD"]
     private var signature: String {
-        "\(symbol)|\(apiKey)|\(demoMode)|\(freshSig)|\(useTrend)|\(requireRSI)|\(requireMomentum)|\(requireNews)"
+        "\(symbol)|\(apiKey)|\(demoMode)|\(freshSig)|\(useTrend)|\(requireRSI)|\(requireMomentum)|\(requireNews)|\(rejectSig)"
     }
 
     var body: some View {
@@ -43,6 +44,7 @@ struct SettingsView: View {
                 Section(header: H(L("فلتەرەکانی سیگنال"))) {
                     Toggle(L("سیگنال لەسەر VS/VRی پشتڕاستکراو"), isOn: $freshSig)
                     Toggle(L("ئاراستەی H1"), isOn: $useTrend)
+                    Toggle(L("سیگنالی زوو لەسەر ڕیجێکشن"), isOn: $rejectSig)
                     Toggle(L("هەواڵی گرنگ"), isOn: $requireNews)
                     Toggle(L("ئاگادارکردنەوە پێش هەواڵ"), isOn: $newsAlert)
                         .onChange(of: newsAlert) { _ in vm.scheduleNewsAlerts() }

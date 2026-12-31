@@ -14,6 +14,12 @@ struct H: View {
     init(_ s: String) { self.s = s }
     var body: some View { Text(s).font(.k(.footnote)).frame(maxWidth: .infinity, alignment: textF) }
 }
+var deviceModel: String {
+    var u = utsname(); uname(&u)
+    let m = withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    let v = ProcessInfo.processInfo.operatingSystemVersion
+    return "\(m), iOS \(v.majorVersion).\(v.minorVersion)"
+}
 enum Vault {
     static func query(_ k: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: k] }
     static func get(_ k: String) -> String? {

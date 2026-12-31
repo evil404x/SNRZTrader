@@ -180,6 +180,7 @@ final class TradingViewModel: ObservableObject {
         engine = SNRZEngine()
         engine.freshSig = def.object(forKey: "freshSig") as? Bool ?? true
         engine.useTrend = def.object(forKey: "useTrend") as? Bool ?? true
+        engine.rejectEntry = def.object(forKey: "rejectSig") as? Bool ?? true
         confirm.requireRSI = def.object(forKey: "requireRSI") as? Bool ?? true
         confirm.requireMomentum = def.object(forKey: "requireMomentum") as? Bool ?? true
         confirm.requireNews = def.object(forKey: "requireNews") as? Bool ?? true

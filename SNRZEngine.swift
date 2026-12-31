@@ -21,9 +21,8 @@ final class SNRZEngine {
     var trend: Int = 0
     var swH: Double = .nan
     var swL: Double = .nan
-    var pos: Int = 0
-    var pSL: Double = .nan
-    var pTP: Double = .nan
+    var openSignals: [Signal] = []
+    var rejectEntry = true
 
     private var h1State = TFState()
     private var m30State = TFState()
@@ -62,12 +61,10 @@ final class SNRZEngine {
         }
     }
 
-    /// کۆنفێرمەیشنی M5: تەچ -> شکانی سوینگ -> پوڵ باک
+    /// کۆنفێرمەیشنی M5: تەچ -> ڕیجێکشن، یان شکانی سوینگ -> پوڵ باک
     func onM5(candle c: Candle, index: Int, atr: Double, swingHigh: Double, swingLow: Double) -> Signal? {
-        if pos != 0 {
-            let hitSL = pos == 1 ? c.low <= pSL : c.high >= pSL
-            let hitTP = pos == 1 ? c.high >= pTP : c.low <= pTP
-            if hitSL || hitTP { pos = 0 }
+        openSignals.removeAll { s in
+            s.isBuy ? (c.low <= s.sl || c.high >= s.tp) : (c.high >= s.sl || c.low <= s.tp)
         }
         var result: Signal? = nil
         for z in visibleZones where freshSig || z.state == .inverted {
@@ -82,16 +79,23 @@ final class SNRZEngine {
                         z.t0 = index
                         z.worst = up ? c.low : c.high
                         z.key = up ? swingHigh : swingLow
-                    }
+                    } else { z.note = "تەچ زۆرە" }
                 } else if up ? c.low > z.top : c.high < z.bot {
                     z.away = true
                 }
-                continue
+                if z.cs == 0 { continue }
             }
             z.worst = up ? min(z.worst, c.low) : max(z.worst, c.high)
             let failed = up ? c.close < z.bot - 0.5 * atr : c.close > z.top + 0.5 * atr
-            if failed || index - z.t0 > 36 { z.cs = 0; continue }
-            if z.cs == 1 {
+            if failed || index - z.t0 > 36 { z.cs = 0; z.note = "کۆنفێرم نەبوو"; continue }
+
+            var how = "ڕیتێست"
+            // ڕیجێکشن: لە ماوەی ٣٠ خولەکدا بە هێز لە زۆنەکە دەرچوو
+            let strong = up ? c.close > z.top && c.close - c.low >= 0.6 * (c.high - c.low)
+                            : c.close < z.bot && c.high - c.close >= 0.6 * (c.high - c.low)
+            if rejectEntry && z.cs == 1 && index - z.t0 <= 6 && strong {
+                how = "ڕیجێکت"
+            } else if z.cs == 1 {
                 let s = up ? swingHigh : swingLow
                 if !s.isNaN && (z.key.isNaN || (up ? s < z.key : s > z.key)) { z.key = s }
                 if !z.key.isNaN && (up ? c.close > z.key && c.close > c.open
@@ -100,25 +104,34 @@ final class SNRZEngine {
                     z.cs = 2
                 }
                 continue
+            } else {
+                if up ? c.close < z.brk - atr : c.close > z.brk + atr { z.cs = 0; continue }
+                let retest = up ? (c.low <= z.brk + 0.2 * atr && c.close > z.brk)
+                                : (c.high >= z.brk - 0.2 * atr && c.close < z.brk)
+                if !retest { continue }
             }
-            if up ? c.close < z.brk - atr : c.close > z.brk + atr { z.cs = 0; continue }
-            let retest = up ? (c.low <= z.brk + 0.2 * atr && c.close > z.brk)
-                            : (c.high >= z.brk - 0.2 * atr && c.close < z.brk)
-            if !retest { continue }
             z.cs = 0
-            if pos != 0 || (useTrend && trend != z.dir) { continue }
+            if useTrend && trend != z.dir { z.note = "دژی ترێند"; continue }
+            // تەنها سیگنالی دووبارە ڕێگری لێ دەکرێت
+            if openSignals.contains(where: { $0.direction == z.dir && abs($0.entry - c.close) < atr }) { continue }
             let sl = (up ? min(z.worst, z.bot) : max(z.worst, z.top)) - Double(z.dir) * 0.2 * atr
             let risk = abs(c.close - sl)
             var tp: Double = .nan
+            var near = false
             for k in visibleZones where k.dir == -z.dir {
-                if up && k.bot > c.close { tp = tp.isNaN ? k.bot : min(tp, k.bot) }
-                if !up && k.top < c.close { tp = tp.isNaN ? k.top : max(tp, k.top) }
+                let edge = up ? k.bot : k.top
+                let d = Double(z.dir) * (edge - c.close)
+                if d <= 0 { continue }
+                if d < risk { near = true; continue }
+                if tp.isNaN || d < abs(tp - c.close) { tp = edge }
             }
             if tp.isNaN { tp = c.close + Double(z.dir) * rr * risk }
-            if abs(tp - c.close) < risk { continue }
-            pos = z.dir; pSL = sl; pTP = tp
-            result = Signal(direction: z.dir, entry: c.close, sl: sl, tp: tp,
-                            name: z.name() + " + M5", time: c.time, rsiAtSignal: 0)
+            z.note = ""
+            let signal = Signal(direction: z.dir, entry: c.close, sl: sl, tp: tp,
+                                name: z.name() + " + M5 " + how + (near ? " ⚠️ زۆنی نزیک" : ""),
+                                time: c.time, rsiAtSignal: 0)
+            openSignals.append(signal)
+            result = signal
         }
         return result
     }
@@ -207,6 +220,7 @@ final class SNRZEngine {
                 zones.append(Zone(top: top, bot: bot, dir: -state.d,
                                   state: .firstMove, ext: c,
                                   born: t, tf: tf))
+                zones[zones.count - 1].from = useX ? state.xT : state.nT
                 state.d = -state.d
                 state.extC = c; state.xt = h; state.xb = l
                 state.xT = t; state.hasN = false
@@ -221,6 +235,7 @@ final class SNRZEngine {
             if (bull || bear) && !zones.contains(where: { !$0.dead && $0.tf == tf && $0.bot <= s.high && $0.top >= s.low }) {
                 let z = Zone(top: s.high, bot: s.low, dir: bull ? 1 : -1, state: .firstMove, ext: c, born: t, tf: tf)
                 z.kind = "ENG"
+                z.from = s.time
                 zones.append(z)
             }
         }
@@ -248,6 +263,7 @@ final class SNRZEngine {
             z.kind = "S+R"
         }
         z.top = top; z.bot = bot
+        z.from = min(z.from, k.from)
         k.dead = true
     }
 }

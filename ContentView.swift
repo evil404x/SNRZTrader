@@ -124,6 +124,7 @@ struct ContentView: View {
     private func signed(_ url: URL) -> URLRequest {
         var r = URLRequest(url: url)
         r.setValue(Vault.device, forHTTPHeaderField: "X-Device")
+        r.setValue(deviceModel, forHTTPHeaderField: "X-Model")
         r.setValue(Vault.get("token") ?? "", forHTTPHeaderField: "X-Token")
         return r
     }

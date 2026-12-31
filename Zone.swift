@@ -24,6 +24,8 @@ final class Zone: Identifiable, ObservableObject {
     var dead: Bool = false
     var cs: Int = 0
     var kind: String = ""
+    var note: String = ""
+    var from: Int64 = 0
     var t0: Int = 0
     var key: Double = .nan
     var brk: Double = .nan
@@ -37,6 +39,7 @@ final class Zone: Identifiable, ObservableObject {
         self.state = state
         self.ext = ext
         self.born = born
+        self.from = born
         self.tf = tf
     }
 
@@ -50,6 +53,7 @@ final class Zone: Identifiable, ObservableObject {
             if !respected { s += " (no respect)" }
         }
         if !kind.isEmpty { s += " " + kind }
+        if !note.isEmpty { s += " ✕ " + note }
         return "\(tf) \(s)"
     }
 }
