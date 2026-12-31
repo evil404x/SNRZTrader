@@ -75,8 +75,9 @@ struct TradingViewWidgetView: UIViewRepresentable {
     #z div{position:absolute;left:0;right:64px;font:9px -apple-system;text-align:right}
     #m{position:absolute;top:40%;width:100%;text-align:center;color:#888;font:13px -apple-system}
     </style></head><body>
-    <div id="c"></div><div id="z"></div><div id="m">چارت بار دەبێت...</div>
+    <div id="c"></div><div id="z"></div><div id="cd" style="position:absolute;top:6px;left:8px;z-index:3;color:#fff;background:#161a26cc;border-radius:8px;padding:3px 8px;font:12px ui-monospace;display:none"></div><div id="m">چارت بار دەبێت...</div>
     <script>
+    const G={60:'M1',300:'M5',900:'M15',1800:'M30',3600:'H1',14400:'H4',86400:'D',604800:'W'}, hist={}, off=-new Date().getTimezoneOffset()*60; let step=0;
     let chart, s, data, key, lines=[], zones=[], times=[];
     function load(){
       const t=document.createElement('script');
@@ -101,7 +102,15 @@ struct TradingViewWidgetView: UIViewRepresentable {
     function resetView(){if(!s)return;chart.priceScale('right').applyOptions({autoScale:true});chart.timeScale().resetTimeScale();chart.timeScale().scrollToRealTime();}
     function draw(){
       if(!data)return;
-      const k=data.candles, fresh=data.key!==key;
+      let k=data.candles; const hk=data.key;
+      step=0; for(let i=Math.max(1,k.length-20);i<k.length;i++){const d=k[i].time-k[i-1].time; if(d>0&&(!step||d<step))step=d;}
+      if(k.length&&G[step]&&!hist[hk]){hist[hk]=[];
+        fetch('\(apiURL)?a=candles&count=3000&g='+G[step]+'&symbol='+encodeURIComponent(hk.split('|')[0])).then(r=>r.json()).then(a=>{
+          if(!Array.isArray(a)){delete hist[hk];return;}
+          hist[hk]=a.map(r=>({time:r[0]+off,open:r[1],high:r[2],low:r[3],close:r[4]})); key=null; draw();
+        }).catch(()=>setTimeout(()=>delete hist[hk],10000));}
+      if(k.length&&hist[hk]) k=hist[hk].filter(x=>x.time<k[0].time).concat(k);
+      const fresh=data.key!==key;
       m.textContent=k.length?'':'داتا بار دەبێت...';
       if(!k.length){s.setData([]);times=[];key=null;}
       else{
@@ -138,6 +147,9 @@ struct TradingViewWidgetView: UIViewRepresentable {
         e.style.display=ok?'block':'none';
         if(ok){e.style.top=a+'px';e.style.height=Math.max(b-a,2)+'px';e.style.right=chart.priceScale('right').width()+'px';}
       }
+      const left=times.length&&step?Math.ceil(times[times.length-1]+step-off*0-(Date.now()/1000+off)):0;
+      cd.style.display=left>0&&left<=step?'block':'none';
+      if(left>0){const p=n=>String(n).padStart(2,'0');cd.textContent='⏱ '+(left>=3600?Math.floor(left/3600)+':':'')+p(Math.floor(left%3600/60))+':'+p(left%60);}
       z.style.bottom=chart.timeScale().height()+'px';
       requestAnimationFrame(frame);
     }

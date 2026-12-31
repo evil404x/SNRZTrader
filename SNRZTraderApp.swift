@@ -7,6 +7,7 @@ struct SNRZTraderApp: App {
     init() {
         // نیشانەی سێرڤەر، Token نییە
         UserDefaults.standard.set("server-proxy", forKey: "apiKey")
+        UserDefaults.standard.set(false, forKey: "demoMode")
     }
 
     var body: some Scene {

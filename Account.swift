@@ -7,7 +7,9 @@ struct Me: Decodable { let email, username: String; let vip: Bool }
 
 @MainActor
 final class AccountStore: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
-    @Published var me: Me?
+    @Published var me: Me? {
+        didSet { UserDefaults.standard.set(me?.vip == true, forKey: "isVIP") }
+    }
     @Published var message = ""
     private var token: String {
         get { UserDefaults.standard.string(forKey: "authToken") ?? "" }

@@ -8,6 +8,11 @@ struct ContentView: View {
     @State private var showVIP = false
     @Namespace private var pill
     @AppStorage("announce") private var announce = ""
+    @AppStorage("isVIP") private var isVIP = false
+    @AppStorage("seenMsg") private var seenMsg = ""
+    @State private var message = ""
+    @State private var lock = ""
+    @State private var showNews = false
 
     private let tabs = [("chart.xyaxis.line", "چارت"), ("bell.fill", "سیگنال"), ("checkmark.shield", "پشتڕاستکردن"), ("gearshape", "ڕێکخستن")]
 
@@ -16,11 +21,13 @@ struct ContentView: View {
             HStack {
                 Text("SNRZ").font(.system(size: 20, weight: .heavy, design: .rounded)).tracking(3)
                 Spacer()
+                Button { showNews = true } label: { Image(systemName: "newspaper.fill").padding(.horizontal, 8) }.tint(Theme.accent)
                 Button { showVIP = true } label: {
-                    Label("VIP", systemImage: "crown.fill")
-                        .font(.caption.bold()).foregroundStyle(Theme.gold)
+                    Label(isVIP ? "VIP ✓" : "VIP", systemImage: isVIP ? "crown.fill" : "crown")
+                        .font(.caption.bold()).foregroundStyle(isVIP ? Color.black : Theme.gold)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Theme.gold.opacity(0.13), in: Capsule())
+                        .background(Theme.gold.opacity(isVIP ? 1 : 0.13), in: Capsule())
+                        .shadow(color: isVIP ? Theme.gold.opacity(0.7) : .clear, radius: 10)
                         .overlay(Capsule().stroke(Theme.gold.opacity(0.4)))
                 }
             }
@@ -65,13 +72,33 @@ struct ContentView: View {
             IntroView { seenIntro = true }
         }
         .onAppear { vm.start() }
+        .sheet(isPresented: $showNews) { NewsView() }
+        .overlay {
+            if !lock.isEmpty {
+                VStack(spacing: 18) {
+                    Image(systemName: "lock.fill").font(.system(size: 54)).foregroundStyle(Theme.gold)
+                    Text(lock).font(.headline).multilineTextAlignment(.center).padding(30)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg.ignoresSafeArea())
+            }
+        }
+        .alert("پەیام", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { seenMsg = message; message = "" } })) {
+            Button("باشە") {}
+        } message: { Text(message) }
         .task {
-            guard let url = URL(string: apiURL + "?a=config"),
-                  let (data, _) = try? await URLSession.shared.data(from: url),
-                  let c = try? JSONDecoder().decode([String: String].self, from: data) else { return }
-            UserDefaults.standard.set(c["intro"], forKey: "intro")
-            UserDefaults.standard.set(c["vip"], forKey: "vipText")
-            withAnimation { announce = c["announce"] ?? "" }
+            await AccountStore().refresh()
+            while !Task.isCancelled {
+                if let url = URL(string: apiURL + "?a=config"),
+                   let (data, _) = try? await URLSession.shared.data(from: url),
+                   let c = try? JSONDecoder().decode([String: String].self, from: data) {
+                    UserDefaults.standard.set(c["intro"], forKey: "intro")
+                    UserDefaults.standard.set(c["vip"], forKey: "vipText")
+                    announce = c["announce"] ?? ""
+                    lock = c["lock"] ?? ""
+                    if let m = c["msg"], m != seenMsg { message = m }
+                }
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { vm.resumeLiveFeed() } else { vm.pauseLiveFeed() }

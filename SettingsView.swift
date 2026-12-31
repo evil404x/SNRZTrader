@@ -26,7 +26,6 @@ struct SettingsView: View {
                     Picker("جووتە دراو", selection: $symbol) {
                         ForEach(symbols.contains(symbol) ? symbols : symbols + [symbol], id: \.self) { Text($0) }
                     }
-                    Toggle("داتای Demo (ساختە)", isOn: $demoMode)
                 }
 
                 Section("فلتەرەکانی سیگنال") {
@@ -45,10 +44,6 @@ struct SettingsView: View {
                     Text("Powered by sardarr").font(.headline).foregroundStyle(Theme.accent)
                 }
 
-                Section("ناساندن / Attribution") {
-                    Link("TradingView Lightweight Charts™ — tradingview.com", destination: URL(string: "https://www.tradingview.com/")!)
-                        .font(.caption)
-                }
             }
             .themed()
             .navigationTitle("ڕێکخستن")
