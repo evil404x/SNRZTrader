@@ -198,7 +198,7 @@ final class TradingViewModel: ObservableObject {
             if case MarketDataError.rateLimited = error {
                 apiBackoffUntil = Date().addingTimeInterval(90)
             }
-            if m30Candles.isEmpty || h1Candles.isEmpty {
+            if isDemoMode || m30Candles.isEmpty || h1Candles.isEmpty {
                 setupDemoMode(symbol: symbol)
                 statusMessage = "هەڵە: \(error.localizedDescription) — Live Demo"
             } else {

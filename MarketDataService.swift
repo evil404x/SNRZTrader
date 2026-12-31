@@ -20,8 +20,13 @@ struct MarketDataService: Sendable {
     private let baseURL = "https://api.twelvedata.com"
 
     private func currentKey() -> String {
-        (UserDefaults.standard.string(forKey: "apiKey") ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        Self.cleanKey(UserDefaults.standard.string(forKey: "apiKey") ?? "")
+    }
+
+    // بۆشایی، پیتی نادیار (وەک RTL mark) و وشەی Bearer لادەبات
+    static func cleanKey(_ raw: String) -> String {
+        let noBearer = raw.replacingOccurrences(of: "Bearer ", with: "", options: .caseInsensitive)
+        return String(String.UnicodeScalarView(noBearer.unicodeScalars.filter { (33...126).contains($0.value) }))
     }
 
     func fetchCandles(symbol: String, interval: String,
@@ -141,14 +146,35 @@ struct MarketDataService: Sendable {
 
     private func oandaCandles(_ symbol: String, _ granularity: String, _ count: Int, _ token: String) async throws -> [Candle] {
         let instrument = symbol.uppercased().replacingOccurrences(of: "/", with: "_")
-        guard let url = URL(string: "https://api-fxpractice.oanda.com/v3/instruments/\(instrument)/candles?granularity=\(granularity)&count=\(count)&price=M") else {
-            throw MarketDataError.noData
+        // Account ID (101-001-1234567-001) Token نییە
+        if token.range(of: #"^\d{3}-\d{3}-\d+-\d{3}$"#, options: .regularExpression) != nil {
+            throw MarketDataError.apiError("ئەمە Account IDـە، نەک API Token")
         }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("UNIX", forHTTPHeaderField: "Accept-Datetime-Format")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+
+        // Demo و Real سێرڤەری جیایان هەیە: هەردووکیان تاقی دەکرێنەوە
+        var hosts = ["api-fxpractice.oanda.com", "api-fxtrade.oanda.com"]
+        if UserDefaults.standard.string(forKey: "oandaHost") == hosts[1] { hosts.reverse() }
+
+        var data = Data()
+        var code = 0
+        for host in hosts {
+            guard let url = URL(string: "https://\(host)/v3/instruments/\(instrument)/candles?granularity=\(granularity)&count=\(count)&price=M") else {
+                throw MarketDataError.noData
+            }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("UNIX", forHTTPHeaderField: "Accept-Datetime-Format")
+            let (body, response) = try await URLSession.shared.data(for: request)
+            data = body
+            code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code != 401 && code != 403 {
+                if code == 200 { UserDefaults.standard.set(host, forKey: "oandaHost") }
+                break
+            }
+        }
+        if code == 401 || code == 403 {
+            throw MarketDataError.apiError("OANDA HTTP \(code): Token هەڵەیە یان هەڵوەشاوەتەوە")
+        }
         if code == 429 { throw MarketDataError.rateLimited }
         guard code == 200 else { throw MarketDataError.apiError("OANDA HTTP \(code)") }
         return try JSONDecoder().decode(OandaResponse.self, from: data).candles.compactMap { item in

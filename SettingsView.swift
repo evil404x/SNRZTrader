@@ -34,7 +34,8 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button("پاشەکەوتکردنی Key") {
-                        apiKey = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        apiKey = MarketDataService.cleanKey(keyDraft)
+                        keyDraft = apiKey
                     }
                     .disabled(keyDraft == apiKey)
                 } footer: {
