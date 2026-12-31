@@ -22,14 +22,17 @@ final class SNRZConfirmationEngine {
         return true
     }
 
-    /// Trend filter لە SNRZEngine.detectSignal ـەوە جێبەجێ کراوە
-    /// (useTrend). لێرە دووبارە چێک ناکرێت — نەک بۆ ئەوەی
-    /// useTrend=false کار بکات، نەک بۆ ئەوەی trend=0 سیگنال ڕەت نەکاتەوە.
+    func isHTFAligned(baseTF: Timeframe, htfZoneDir: Int, signalDir: Int) -> Bool {
+        return htfZoneDir == signalDir || htfZoneDir == 0
+    }
+
     func confirm(signal: Signal, lowerTFCandle: Candle,
-                 rsi: Double, newsSafe: Bool) -> Bool {
+                 rsi: Double, htfDir: Int,
+                 newsSafe: Bool) -> Bool {
         if requireNews && !newsSafe { return false }
         if requireRSI && !isRSIValid(rsi: rsi, direction: signal.direction) { return false }
         if requireMomentum && !isMomentumCandle(lowerTFCandle, direction: signal.direction) { return false }
+        guard isHTFAligned(baseTF: .h1, htfZoneDir: htfDir, signalDir: signal.direction) else { return false }
         return true
     }
 }

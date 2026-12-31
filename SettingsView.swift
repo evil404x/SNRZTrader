@@ -45,8 +45,6 @@ struct SettingsView: View {
                 Section("فلتەرەکانی سیگنال") {
                     Toggle("سیگنال لەسەر VS/VRی پشتڕاستکراو", isOn: $freshSig)
                     Toggle("ئاراستەی H1", isOn: $useTrend)
-                    Toggle("RSI (M15)", isOn: $requireRSI)
-                    Toggle("کاندڵی مۆمێنتەم", isOn: $requireMomentum)
                     Toggle("هەواڵی گرنگ", isOn: $requireNews)
                 }
 

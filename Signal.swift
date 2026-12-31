@@ -11,7 +11,7 @@ struct Signal: Identifiable, Equatable {
     let rsiAtSignal: Double
 
     var isBuy: Bool { direction == 1 }
-    var riskPips: Double { abs(entry - sl) * 10000 }
-    var rewardPips: Double { abs(tp - entry) * 10000 }
+    var riskPips: Double { abs(entry - sl) * 10 }
+    var rewardPips: Double { abs(tp - entry) * 10 }
     var rr: Double { riskPips > 0 ? rewardPips / riskPips : 0 }
 }

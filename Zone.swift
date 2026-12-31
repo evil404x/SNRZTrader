@@ -22,6 +22,11 @@ final class Zone: Identifiable, ObservableObject {
     var bos: Bool = false
     var lvl: Double = .nan
     var dead: Bool = false
+    var cs: Int = 0
+    var t0: Int = 0
+    var key: Double = .nan
+    var brk: Double = .nan
+    var worst: Double = .nan
 
     init(top: Double, bot: Double, dir: Int, state: ZoneState,
          ext: Double, born: Int64, tf: String) {
