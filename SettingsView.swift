@@ -82,7 +82,7 @@ struct SettingsView: View {
 
                 // 🔽 ناساندنی TradingView (مەرجی مۆڵەتی Apache 2.0)
                 Section("ناساندن / Attribution") {
-                    Text("چارتەکە بە هێزی TradingView Lightweight Charts™ دروستکراوە.")
+                    Text("چارتەکە لەلایەن TradingView ـەوە دابینکراوە.")
                         .font(.caption)
                         .foregroundColor(.gray)
                     Link("tradingview.com", destination: URL(string: "https://www.tradingview.com/")!)

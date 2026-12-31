@@ -24,6 +24,10 @@ struct ContentView: View {
                 .tabItem { Label("پشتڕاستکردن", systemImage: "checkmark.shield") }
                 .tag(2)
 
+            VIPView()
+                .tabItem { Label("VIP", systemImage: "crown.fill") }
+                .tag(4)
+
             SettingsView()
                 .tabItem { Label("ڕێکخستن", systemImage: "gearshape") }
                 .tag(3)

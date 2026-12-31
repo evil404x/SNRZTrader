@@ -36,9 +36,9 @@ struct ConfirmationView: View {
                         Text("M15 Filter").font(.caption).foregroundColor(.gray)
                     }
                     HStack {
-                        Image(systemName: vm.newsSafe ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundColor(vm.newsSafe ? .green : .red)
-                        Text(vm.newsSafe ? "هەواڵ: سەلامەت" : "هەواڵ: مەترسی")
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text("هەواڵ: پشکنین ناکرێت (سەرچاوە نییە)")
                     }
                 }
 
