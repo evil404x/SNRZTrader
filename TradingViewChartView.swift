@@ -217,13 +217,17 @@ struct TradingViewChartView: View {
     @EnvironmentObject var vm: TradingViewModel
     @AppStorage("showTradingView") private var showTradingView = true
     @AppStorage("symbol") private var symbol = "XAU/USD"
+    @State private var isFullScreen = false
 
     var body: some View {
         VStack(spacing: 0) {
-            headerControls
-            Divider().background(Color.white.opacity(0.1))
+            if !isFullScreen {
+                headerControls
+                Divider().background(Color.white.opacity(0.1))
+            }
             if showTradingView {
                 TradingViewWidgetView(symbol: symbol, timeframe: vm.selectedTimeframe)
+                    .overlay(alignment: .bottomLeading) { fullScreenButton }
             } else {
                 TVChartViewRepresentable(
                     candles: vm.chartCandles,
@@ -232,9 +236,27 @@ struct TradingViewChartView: View {
                 )
                 .overlay(alignment: .topLeading) { ohlcLegend }
                 .background(Color.black)
+                .overlay(alignment: .bottomLeading) { fullScreenButton }
             }
         }
         .background(Color.black)
+        .toolbar(isFullScreen ? .hidden : .visible, for: .tabBar)
+    }
+
+    private var fullScreenButton: some View {
+        Button {
+            isFullScreen.toggle()
+        } label: {
+            Image(systemName: isFullScreen
+                  ? "arrow.down.right.and.arrow.up.left"
+                  : "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: 40, height: 28)
+                .background(Color.white.opacity(0.18))
+                .cornerRadius(7)
+        }
+        .padding(.leading, 6)
     }
 
     private var headerControls: some View {
