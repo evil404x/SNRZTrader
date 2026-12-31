@@ -1,624 +1,67 @@
-import Foundation
-import Combine
+private func processSNRZ() {
+    guard m30Candles.count > 25, h1Candles.count > 25 else { return }
+    applySettingsToEngines()
 
-@MainActor
-final class TradingViewModel: ObservableObject {
-    @Published var selectedTimeframe: Timeframe = .m30
-    @Published var chartCandles: [Candle] = []
-    @Published var m30Candles: [Candle] = []
-    @Published var h1Candles: [Candle] = []
-    @Published var zones: [Zone] = []
-    @Published var signals: [Signal] = []
-    @Published var rsiValues: [Double] = []
-    @Published var currentRSI: Double = 50
-    @Published var newsSafe: Bool = true
-    @Published var statusMessage: String = ""
-    @Published var isLoading: Bool = false
-    @Published var isDemoMode: Bool = false
-    @Published var livePrice: Double = 0
-    @Published var lastTickTime: Int64 = 0
-    @Published var isRealtimeConnected: Bool = false
-    @Published var secondsToCandleClose: Int = 0
-    @Published var feedSource: String = "—"
+    let confirmedM30 = m30Candles.count > 1 ? Array(m30Candles.dropLast()) : m30Candles
+    let confirmedH1 = h1Candles.count > 1 ? Array(h1Candles.dropLast()) : h1Candles
 
-    private var engine = SNRZEngine()
-    private let confirm = SNRZConfirmationEngine()
-    private let market = MarketDataService()
-    private let news = NewsService()
-    private var newsEvents: [NewsEvent] = []
+    let m30ATR = Indicators.atr(candles: confirmedM30, period: 14)
+    let h1ATR = Indicators.atr(candles: confirmedH1, period: 14)
+    let m30RSI = Indicators.rsi(candles: confirmedM30, period: 14)
 
-    private var candleCache: [Timeframe: [Candle]] = [:]
-    private var wsManager: WebSocketManager?
-    private var tickTimer: Timer?
-    private var restTimer: Timer?
-    private var isPaused = false
-    private var hasStarted = false
+    var h1Idx = 0
+    var rawSignals: [Signal] = []
+    var confirmedSignals: [Signal] = []
 
-    private var wsConnected = false
-    private var lastWSTickAt: Date?
-    private var lastLoadedAt: Date?
-    private var lastManualReloadAt: Date?
-    private var apiBackoffUntil: Date?
-    private var lastHeartbeatAt = Date.distantPast
-    private var lastConnectAt = Date.distantPast
-    private var lastPricePollAt = Date.distantPast
-    private var fetchingTimeframes: Set<Timeframe> = []
-    private var simMomentum: Double = 0
-    private var lastDemoBasePrice: Double = 4335.0
+    // Chronological replay — وەک Pine:
+    // هەر M30 bar: H1 بارەکانی نوێ feed دەکرێن، پاشان M30،
+    // پاشان trend، SL/TP، signal detection.
+    for i in 0..<confirmedM30.count {
+        let mc = confirmedM30[i]
 
-    func start() {
-        guard !hasStarted else { return }
-        hasStarted = true
-        startTimers()
-        Task { await bootstrap(force: false) }
-    }
-
-    func reload() {
-        if let last = lastManualReloadAt, Date().timeIntervalSince(last) < 2.0 { return }
-        lastManualReloadAt = Date()
-        Task { await bootstrap(force: true) }
-    }
-
-    func resumeLiveFeed() {
-        isPaused = false
-        startTimers()
-        if !isDemoMode {
-            reconnectWebSocketIfNeeded()
-        }
-        Task { await gentleRefreshIfNeeded() }
-    }
-
-    func pauseLiveFeed() {
-        isPaused = true
-        stopTimers()
-        wsManager?.disconnect()
-        wsManager = nil
-        wsConnected = false
-    }
-
-    func selectTimeframe(_ tf: Timeframe) {
-        guard tf != selectedTimeframe else { return }
-        selectedTimeframe = tf
-        updateCountdown()
-
-        if let cached = candleCache[tf], cached.count > 20 {
-            applyChartCandles(cached)
-            updateStatusForCurrentTF()
-            return
-        }
-        if tf == .m30, m30Candles.count > 20 {
-            candleCache[.m30] = m30Candles
-            applyChartCandles(m30Candles)
-            updateStatusForCurrentTF()
-            return
-        }
-        if tf == .h1, h1Candles.count > 20 {
-            candleCache[.h1] = h1Candles
-            applyChartCandles(h1Candles)
-            updateStatusForCurrentTF()
-            return
-        }
-
-        if !isDemoMode {
-            // لە دۆخی Live دا هەرگیز داتای ساختە پیشان نادرێت
-            chartCandles = []
-            rsiValues = []
-            statusMessage = "بارکردنی \(tf.displayName)..."
-            Task { await fetchTimeframeIfPossible(tf) }
-            return
-        }
-
-        let anchorPrice = livePrice > 0 ? livePrice : lastDemoBasePrice
-        let synth = MarketDataService.generateDemoCandles(for: tf, endPrice: anchorPrice)
-        candleCache[tf] = synth
-        applyChartCandles(synth)
-        updateStatusForCurrentTF()
-    }
-
-    private func applySettingsToEngines() {
-        let def = UserDefaults.standard
-        engine = SNRZEngine()
-        engine.freshSig = def.object(forKey: "freshSig") as? Bool ?? true
-        engine.useTrend = def.object(forKey: "useTrend") as? Bool ?? true
-        confirm.requireRSI = def.object(forKey: "requireRSI") as? Bool ?? true
-        confirm.requireMomentum = def.object(forKey: "requireMomentum") as? Bool ?? true
-        confirm.requireNews = def.object(forKey: "requireNews") as? Bool ?? true
-    }
-
-    private func bootstrap(force: Bool) async {
-        if !force, let last = lastLoadedAt, Date().timeIntervalSince(last) < 40, !chartCandles.isEmpty {
-            return
-        }
-
-        isLoading = true
-        statusMessage = "داتا بار دەبێت..."
-        applySettingsToEngines()
-
-        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
-        let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let forceDemo = UserDefaults.standard.bool(forKey: "demoMode")
-
-        if forceDemo || apiKey.isEmpty {
-            setupDemoMode(symbol: symbol)
-            isLoading = false
-            lastLoadedAt = Date()
-            return
-        }
-
-        if let backoff = apiBackoffUntil, Date() < backoff, !chartCandles.isEmpty {
-            if wsManager == nil { reconnectWebSocketIfNeeded() }
-            isLoading = false
-            return
-        }
-
-        do {
-            async let m30Task = market.fetchCandles(symbol: symbol, interval: Timeframe.m30.twelveInterval)
-            async let h1Task = market.fetchCandles(symbol: symbol, interval: Timeframe.h1.twelveInterval)
-            let m30 = try await m30Task
-            let h1 = try await h1Task
-
-            apiBackoffUntil = nil
-            // داتای کۆن (Demo یان symbol ی پێشوو) دەسڕدرێتەوە
-            candleCache = [:]
-            livePrice = 0
-            lastTickTime = 0
-            candleCache[.m30] = m30
-            candleCache[.h1] = h1
-            m30Candles = m30
-            h1Candles = h1
-            if livePrice == 0 { livePrice = m30.last?.close ?? h1.last?.close ?? 0 }
-            if livePrice > 0 { lastDemoBasePrice = livePrice }
-
-            if selectedTimeframe == .m30 {
-                applyChartCandles(m30)
-            } else if selectedTimeframe == .h1 {
-                applyChartCandles(h1)
-            } else if let cached = candleCache[selectedTimeframe], cached.count > 20 {
-                applyChartCandles(cached)
-            } else {
-                if let fetched = try? await market.fetchCandles(symbol: symbol, interval: selectedTimeframe.twelveInterval) {
-                    candleCache[selectedTimeframe] = fetched
-                    applyChartCandles(fetched)
-                } else {
-                    chartCandles = []
-                    rsiValues = []
-                }
+        // 1) H1 bars کە تا ئەم M30 bar تەواو بوون
+        while h1Idx < confirmedH1.count && confirmedH1[h1Idx].time <= mc.time {
+            let hc = confirmedH1[h1Idx]
+            if h1ATR[h1Idx] > 0 {
+                engine.runEngine(tf: "H1", candle: hc, atr: h1ATR[h1Idx])
             }
-
-            newsEvents = (try? await news.fetchUpcomingNews()) ?? []
-            newsSafe = confirm.requireNews ? confirm.isNewsSafe(now: Date(), events: newsEvents) : true
-            isDemoMode = false
-            isRealtimeConnected = true
-            feedSource = "LIVE"
-            updateStatusForCurrentTF()
-            processSNRZ()
-
-            reconnectWebSocketIfNeeded()
-        } catch {
-            if case MarketDataError.rateLimited = error {
-                apiBackoffUntil = Date().addingTimeInterval(90)
-            }
-            if isDemoMode || m30Candles.isEmpty || h1Candles.isEmpty {
-                setupDemoMode(symbol: symbol)
-                statusMessage = "هەڵە: \(error.localizedDescription) — Live Demo"
-            } else {
-                statusMessage = "Live (کۆن): \(error.localizedDescription)"
-            }
-            if wsManager == nil && !isDemoMode {
-                reconnectWebSocketIfNeeded()
-            }
-        }
-        lastLoadedAt = Date()
-        isLoading = false
-    }
-
-    private func setupDemoMode(symbol: String) {
-        let basePrice = livePrice > 0 ? livePrice : 4335.0
-        lastDemoBasePrice = basePrice
-        candleCache = [:]  // داتای symbol ی پێشوو دەسڕدرێتەوە
-        let demoM30 = MarketDataService.generateDemoCandles(for: .m30, endPrice: basePrice)
-        let demoH1 = MarketDataService.generateDemoCandles(for: .h1, endPrice: basePrice)
-        candleCache[.m30] = demoM30
-        candleCache[.h1] = demoH1
-        m30Candles = demoM30
-        h1Candles = demoH1
-
-        let tf = selectedTimeframe
-        if tf == .m30 {
-            applyChartCandles(demoM30)
-        } else if tf == .h1 {
-            applyChartCandles(demoH1)
-        } else if let cached = candleCache[tf], cached.count > 20 {
-            applyChartCandles(cached)
-        } else {
-            let synth = MarketDataService.generateDemoCandles(for: tf, endPrice: basePrice)
-            candleCache[tf] = synth
-            applyChartCandles(synth)
+            h1Idx += 1
         }
 
-        livePrice = chartCandles.last?.close ?? basePrice
-        lastTickTime = Int64(Date().timeIntervalSince1970 * 1000)
-        newsSafe = true
-        isDemoMode = true
-        isRealtimeConnected = true
-        feedSource = "DEMO LIVE"
-        statusMessage = "Demo Live — \(symbol) · \(tf.displayName)"
-        processSNRZ()
-    }
+        // 2) M30 zone state machine
+        if m30ATR[i] > 0 {
+            engine.runEngine(tf: "M30", candle: mc, atr: m30ATR[i])
+        }
 
-    private func fetchTimeframeIfPossible(_ tf: Timeframe) async {
-        guard !isDemoMode else { return }
-        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
-        let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty else { return }
-        if let backoff = apiBackoffUntil, Date() < backoff { return }
-        if fetchingTimeframes.contains(tf) { return }
-        fetchingTimeframes.insert(tf)
-        defer { fetchingTimeframes.remove(tf) }
+        // 3) Trend لەسەر chart TF (M30) — وەک Pine
+        engine.updateTrend(candles: Array(confirmedM30.prefix(i + 1)))
 
-        do {
-            let fetched = try await market.fetchCandles(symbol: symbol, interval: tf.twelveInterval)
-            apiBackoffUntil = nil
-            guard selectedTimeframe == tf else {
-                candleCache[tf] = fetched
-                return
-            }
-            var adjusted = fetched
-            if livePrice > 0, lastTickTime > 0,
-               Int64(Date().timeIntervalSince1970 * 1000) - lastTickTime < 60_000 {
-                adjusted = merging(price: livePrice, at: lastTickTime, into: fetched, tf: tf)
-            }
-            candleCache[tf] = adjusted
-            applyChartCandles(adjusted)
-            updateStatusForCurrentTF()
-        } catch {
-            if case MarketDataError.rateLimited = error {
-                apiBackoffUntil = Date().addingTimeInterval(90)
-                statusMessage = "\(tf.displayName) Live · سنووری API"
+        // 4) SL/TP check لەسەر M30 bar
+        engine.checkSLTP(candle: mc)
+
+        // 5) Signal detection لەسەر M30 bar (هەموو زۆنەکان)
+        if let sig = engine.detectSignal(candle: mc, atr: m30ATR[i]) {
+            rawSignals.append(sig)
+            let rsi = m30RSI[i]
+            if confirm.confirm(signal: sig, lowerTFCandle: mc, rsi: rsi,
+                               newsSafe: newsSafe) {
+                confirmedSignals.append(Signal(
+                    direction: sig.direction, entry: sig.entry,
+                    sl: sig.sl, tp: sig.tp, name: sig.name,
+                    time: sig.time, rsiAtSignal: rsi
+                ))
             }
         }
     }
 
-    private func gentleRefreshIfNeeded() async {
-        guard !isDemoMode, hasStarted else { return }
-        if let backoff = apiBackoffUntil, Date() < backoff { return }
-        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
-        let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty else { return }
-
-        if let last = lastLoadedAt, Date().timeIntervalSince(last) < 50 { return }
-        do {
-            async let m30Task = market.fetchCandles(symbol: symbol, interval: Timeframe.m30.twelveInterval)
-            async let h1Task = market.fetchCandles(symbol: symbol, interval: Timeframe.h1.twelveInterval)
-            let m30 = try await m30Task
-            let h1 = try await h1Task
-            apiBackoffUntil = nil
-            mergeHistoryIntoCache(tf: .m30, fetched: m30)
-            mergeHistoryIntoCache(tf: .h1, fetched: h1)
-            m30Candles = candleCache[.m30] ?? m30
-            h1Candles = candleCache[.h1] ?? h1
-            lastLoadedAt = Date()
-            processSNRZ()
-            if selectedTimeframe != .m30 && selectedTimeframe != .h1 {
-                await fetchTimeframeIfPossible(selectedTimeframe)
-            }
-        } catch {
-            if case MarketDataError.rateLimited = error {
-                apiBackoffUntil = Date().addingTimeInterval(90)
-            }
+    confirmedSignals.sort { $0.time > $1.time }
+    if isDemoMode && confirmedSignals.isEmpty && !rawSignals.isEmpty {
+        confirmedSignals = rawSignals.suffix(3).reversed().map { s in
+            Signal(direction: s.direction, entry: s.entry, sl: s.sl,
+                   tp: s.tp, name: s.name + " (Demo)",
+                   time: s.time, rsiAtSignal: m30RSI.last ?? 50)
         }
     }
-
-    private func merging(price: Double, at timestampMs: Int64, into candles: [Candle], tf: Timeframe) -> [Candle] {
-        var arr = candles
-        guard let last = arr.last else { return arr }
-        let stepMs = Int64(tf.seconds) * 1000
-        // کاتی کاندڵی نوێ لە کاتی دوا کاندڵی API ـەوە دەژمێردرێت
-        if timestampMs >= last.time + stepMs {
-            let start = last.time + (timestampMs - last.time) / stepMs * stepMs
-            arr.append(Candle(time: start, open: price, high: price, low: price, close: price))
-            if arr.count > 1000 { arr.removeFirst(arr.count - 1000) }
-        } else if timestampMs >= last.time {
-            let i = arr.count - 1
-            arr[i].high = max(arr[i].high, price)
-            arr[i].low = min(arr[i].low, price)
-            arr[i].close = price
-        }
-        return arr
-    }
-
-    private func mergeHistoryIntoCache(tf: Timeframe, fetched: [Candle]) {
-        var adjusted = fetched
-        if livePrice > 0, lastTickTime > 0,
-           Int64(Date().timeIntervalSince1970 * 1000) - lastTickTime < 60_000 {
-            adjusted = merging(price: livePrice, at: lastTickTime, into: fetched, tf: tf)
-        }
-        candleCache[tf] = adjusted
-        if selectedTimeframe == tf {
-            applyChartCandles(adjusted)
-        }
-    }
-
-    private func applyChartCandles(_ candles: [Candle]) {
-        chartCandles = candles
-        candleCache[selectedTimeframe] = candles
-        rsiValues = Indicators.rsi(candles: candles, period: 14)
-        currentRSI = rsiValues.last ?? 50
-        if let last = candles.last, livePrice == 0 {
-            livePrice = last.close
-        }
-        updateCountdown()
-    }
-
-    private func updateStatusForCurrentTF() {
-        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
-        let tf = selectedTimeframe.displayName
-        if isDemoMode {
-            statusMessage = "Demo Live · \(symbol) · \(tf)"
-        } else {
-            statusMessage = "\(symbol) · \(tf)"
-        }
-    }
-
-    private func reconnectWebSocketIfNeeded() {
-        guard !isDemoMode else { return }
-        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
-        let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty, !apiKey.contains("-") else { return }
-
-        lastConnectAt = Date()
-        wsConnected = false
-        wsManager?.disconnect()
-        let manager = WebSocketManager(symbol: symbol, apiKey: apiKey)
-        manager.onStateChange = { [weak self] connected in
-            Task { @MainActor in
-                guard let self = self else { return }
-                self.wsConnected = connected
-                if connected {
-                    self.feedSource = "LIVE WS"
-                    self.isRealtimeConnected = true
-                } else if self.feedSource == "LIVE WS" {
-                    self.feedSource = "LIVE SYNC"
-                }
-            }
-        }
-        manager.onTick = { [weak self] price, tsMs in
-            Task { @MainActor in
-                guard let self = self else { return }
-                self.wsConnected = true
-                self.lastWSTickAt = Date()
-                self.feedSource = "LIVE WS"
-                self.handleRealTick(price: price, timestampMs: tsMs)
-            }
-        }
-        wsManager = manager
-        manager.connect()
-    }
-
-    private func handleRealTick(price: Double, timestampMs: Int64) {
-        let nowMs = timestampMs > 0 ? timestampMs : Int64(Date().timeIntervalSince1970 * 1000)
-        applyTick(price: price, timestampMs: nowMs, source: .websocket)
-    }
-
-    private func startTimers() {
-        stopTimers()
-
-        let t1 = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.onTickTimer()
-            }
-        }
-        RunLoop.main.add(t1, forMode: .common)
-        tickTimer = t1
-
-        let t2 = Timer(timeInterval: 15.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                await self?.onRestSyncTimer()
-            }
-        }
-        RunLoop.main.add(t2, forMode: .common)
-        restTimer = t2
-    }
-
-    private func stopTimers() {
-        tickTimer?.invalidate()
-        tickTimer = nil
-        restTimer?.invalidate()
-        restTimer = nil
-    }
-
-    private func onTickTimer() {
-        guard !isPaused else { return }
-        updateCountdown()
-
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        if livePrice <= 0 {
-            livePrice = chartCandles.last?.close ?? lastDemoBasePrice
-        }
-
-        if isDemoMode {
-            generateSimulatedMicroTick(nowMs: nowMs)
-        } else if (UserDefaults.standard.string(forKey: "apiKey") ?? "").contains("-") {
-            pollOanda()
-        } else {
-            keepSocketAlive()
-        }
-    }
-
-    private var isPollingOanda = false
-
-    // هەر چرکەیەک نرخی نوێ لە OANDA
-    private func pollOanda() {
-        if let backoff = apiBackoffUntil, Date() < backoff { return }
-        guard !isPollingOanda, Date().timeIntervalSince(lastPricePollAt) >= 1 else { return }
-        isPollingOanda = true
-        lastPricePollAt = Date()
-        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
-        Task {
-            defer { isPollingOanda = false }
-            do {
-                let price = try await market.fetchLatestPrice(symbol: symbol)
-                guard symbol == (UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD") else { return }
-                feedSource = "OANDA LIVE"
-                isRealtimeConnected = true
-                applyTick(price: price, timestampMs: Int64(Date().timeIntervalSince1970 * 1000), source: .restPoll)
-            } catch {
-                apiBackoffUntil = Date().addingTimeInterval(10)
-                feedSource = "OANDA — پچڕا"
-            }
-        }
-    }
-
-    private func keepSocketAlive() {
-        let now = Date()
-        if now.timeIntervalSince(lastHeartbeatAt) >= 10 {
-            lastHeartbeatAt = now
-            wsManager?.sendHeartbeat()
-        }
-        let silent = now.timeIntervalSince(lastWSTickAt ?? .distantPast) > 60
-        if (wsManager == nil || silent) && now.timeIntervalSince(lastConnectAt) > 60 {
-            reconnectWebSocketIfNeeded()
-        }
-    }
-
-    private func generateSimulatedMicroTick(nowMs: Int64) {
-        let basePrice = livePrice > 0 ? livePrice : lastDemoBasePrice
-        let scale = max(basePrice * 0.000015, 0.02)
-        let vol = scale * 2.2
-
-        simMomentum = simMomentum * 0.82 + Double.random(in: -1...1) * 0.45
-
-        var reversion = 0.0
-        if let last = chartCandles.last {
-            reversion = (last.open - basePrice) * 0.035
-        }
-
-        let delta = (simMomentum + Double.random(in: -1...1) * 0.55) * vol + reversion
-        let newPrice = max(basePrice + delta, 0.0001)
-        applyTick(price: newPrice, timestampMs: nowMs, source: .demoSim)
-    }
-
-    private func onRestSyncTimer() async {
-        guard !isPaused, !isDemoMode else { return }
-        if let backoff = apiBackoffUntil, Date() < backoff { return }
-        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
-        let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty else { return }
-
-        let shouldRefreshHistory: Bool = {
-            if let last = lastLoadedAt { return Date().timeIntervalSince(last) >= 300 }
-            return true
-        }()
-
-        if shouldRefreshHistory {
-            await gentleRefreshIfNeeded()
-            return
-        }
-
-        let wsSilent = Date().timeIntervalSince(lastWSTickAt ?? .distantPast) > 15
-        if wsSilent && Date().timeIntervalSince(lastPricePollAt) >= 29 {
-            lastPricePollAt = Date()
-            do {
-                let price = try await market.fetchLatestPrice(symbol: symbol)
-                apiBackoffUntil = nil
-                let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-                feedSource = "LIVE SYNC"
-                isRealtimeConnected = true
-                applyTick(price: price, timestampMs: nowMs, source: .restPoll)
-            } catch {
-                if case MarketDataError.rateLimited = error {
-                    apiBackoffUntil = Date().addingTimeInterval(90)
-                }
-            }
-        }
-    }
-
-    private enum TickSource {
-        case websocket
-        case restPoll
-        case demoSim
-    }
-
-    private func applyTick(price: Double, timestampMs: Int64, source: TickSource) {
-        guard price > 0, price.isFinite else { return }
-        livePrice = price
-        lastTickTime = timestampMs
-
-        var rolloverM30 = false
-        var rolloverH1 = false
-
-        var keys = Array(candleCache.keys)
-        if !keys.contains(selectedTimeframe) { keys.append(selectedTimeframe) }
-
-        for tf in keys {
-            guard let old = candleCache[tf], !old.isEmpty else { continue }
-            let arr = merging(price: price, at: timestampMs, into: old, tf: tf)
-            if arr.last?.time != old.last?.time {
-                if tf == .m30 { rolloverM30 = true }
-                if tf == .h1 { rolloverH1 = true }
-            }
-            candleCache[tf] = arr
-        }
-
-        if let m30 = candleCache[.m30] { m30Candles = m30 }
-        if let h1 = candleCache[.h1] { h1Candles = h1 }
-
-        if let selected = candleCache[selectedTimeframe] {
-            chartCandles = selected
-            rsiValues = Indicators.rsi(candles: selected, period: 14)
-            currentRSI = rsiValues.last ?? 50
-        }
-
-        updateCountdown()
-
-        if rolloverM30 || rolloverH1 {
-            processSNRZ()
-        }
-    }
-
-    private func updateCountdown() {
-        let period = Double(selectedTimeframe.seconds)
-        guard period > 0 else { secondsToCandleClose = 0; return }
-        let now = Date().timeIntervalSince1970
-        let rem = period - now.truncatingRemainder(dividingBy: period)
-        secondsToCandleClose = max(0, Int(ceil(rem)))
-    }
-
-    private func processSNRZ() {
-        guard m30Candles.count > 25, h1Candles.count > 25 else { return }
-        applySettingsToEngines()
-
-        let confirmedM30 = m30Candles.count > 1 ? Array(m30Candles.dropLast()) : m30Candles
-        let confirmedH1 = h1Candles.count > 1 ? Array(h1Candles.dropLast()) : h1Candles
-
-        let m30ATR = Indicators.atr(candles: confirmedM30, period: 14)
-        let h1ATR = Indicators.atr(candles: confirmedH1, period: 14)
-        let m30RSI = Indicators.rsi(candles: confirmedM30, period: 14)
-
-        for (i, c) in confirmedH1.enumerated() where h1ATR[i] > 0 {
-            _ = engine.onCandle(tf: "60", candle: c, atr: h1ATR[i], allCandles: Array(confirmedH1.prefix(i + 1)))
-        }
-
-        var rawSignals: [Signal] = []
-        var confirmedSignals: [Signal] = []
-
-        for (i, c) in confirmedM30.enumerated() where m30ATR[i] > 0 {
-            if let sig = engine.onCandle(tf: "30", candle: c, atr: m30ATR[i], allCandles: Array(confirmedM30.prefix(i + 1))) {
-                rawSignals.append(sig)
-                let rsi = m30RSI[i]
-                if confirm.confirm(signal: sig, lowerTFCandle: c, rsi: rsi, htfDir: engine.trend, newsSafe: newsSafe) {
-                    confirmedSignals.append(Signal(direction: sig.direction, entry: sig.entry, sl: sig.sl, tp: sig.tp, name: sig.name, time: sig.time, rsiAtSignal: rsi))
-                }
-            }
-        }
-
-        confirmedSignals.sort { $0.time > $1.time }
-        if isDemoMode && confirmedSignals.isEmpty && !rawSignals.isEmpty {
-            confirmedSignals = rawSignals.suffix(3).reversed().map { s in
-                Signal(direction: s.direction, entry: s.entry, sl: s.sl, tp: s.tp, name: s.name + " (Demo)", time: s.time, rsiAtSignal: m30RSI.last ?? 50)
-            }
-        }
-        signals = confirmedSignals
-        zones = engine.zones
-    }
+    signals = confirmedSignals
+    zones = engine.zones
 }
