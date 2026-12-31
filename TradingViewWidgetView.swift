@@ -29,7 +29,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
             "key": "\(symbol)|\(vm.selectedTimeframe.displayName)",
             "candles": vm.chartCandles.map { ["time": sec($0.time), "open": $0.open, "high": $0.high, "low": $0.low, "close": $0.close] },
             "signals": vm.signals.map { ["time": sec($0.time), "buy": $0.isBuy, "entry": $0.entry, "sl": $0.sl, "tp": $0.tp] },
-            "zones": vm.zones.filter { !$0.dead }.suffix(8).map { ["top": $0.top, "bot": $0.bot, "buy": $0.dir == 1, "name": $0.name()] }
+            "zones": vm.zones.filter { !$0.dead }.map { ["top": $0.top, "bot": $0.bot, "buy": $0.dir == 1, "name": $0.name()] }
         ]
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
            let json = String(data: data, encoding: .utf8), json != c.last {

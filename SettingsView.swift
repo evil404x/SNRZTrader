@@ -30,7 +30,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    SecureField("API Key (TwelveData)", text: $keyDraft)
+                    SecureField("OANDA Token یان TwelveData Key", text: $keyDraft)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button("پاشەکەوتکردنی Key") {
@@ -38,7 +38,7 @@ struct SettingsView: View {
                     }
                     .disabled(keyDraft == apiKey)
                 } footer: {
-                    Text("بەبێ API Key نرخەکان ساختەن.")
+                    Text("بۆ نرخی خێرا Tokenی هەژماری Demoی OANDA دابنێ. بەبێ Key نرخەکان ساختەن.")
                 }
 
                 Section("فلتەرەکانی سیگنال") {

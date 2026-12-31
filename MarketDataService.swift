@@ -28,6 +28,11 @@ struct MarketDataService: Sendable {
                       outputsize: Int = 350) async throws -> [Candle] {
         let apiKey = currentKey()
         guard !apiKey.isEmpty else { throw MarketDataError.missingAPIKey }
+        if apiKey.contains("-") {
+            let c = try await oandaCandles(symbol, Self.oandaTF[interval] ?? "M30", outputsize, apiKey)
+            guard c.count >= 20 else { throw MarketDataError.noData }
+            return c
+        }
 
         var comps = URLComponents(string: "\(baseURL)/time_series")!
         comps.queryItems = [
@@ -86,6 +91,10 @@ struct MarketDataService: Sendable {
     func fetchLatestPrice(symbol: String) async throws -> Double {
         let apiKey = currentKey()
         guard !apiKey.isEmpty else { throw MarketDataError.missingAPIKey }
+        if apiKey.contains("-") {
+            guard let last = try await oandaCandles(symbol, "S5", 1, apiKey).last else { throw MarketDataError.noData }
+            return last.close
+        }
 
         var comps = URLComponents(string: "\(baseURL)/price")!
         comps.queryItems = [
@@ -114,6 +123,39 @@ struct MarketDataService: Sendable {
             return price
         }
         throw MarketDataError.noData
+    }
+
+    // MARK: - OANDA (practice token)
+
+    private static let oandaTF = ["1min": "M1", "5min": "M5", "15min": "M15", "30min": "M30",
+                                  "1h": "H1", "4h": "H4", "1day": "D", "1week": "W"]
+
+    private struct OandaResponse: Decodable {
+        struct Item: Decodable {
+            struct Mid: Decodable { let o, h, l, c: String }
+            let time: String
+            let mid: Mid
+        }
+        let candles: [Item]
+    }
+
+    private func oandaCandles(_ symbol: String, _ granularity: String, _ count: Int, _ token: String) async throws -> [Candle] {
+        let instrument = symbol.uppercased().replacingOccurrences(of: "/", with: "_")
+        guard let url = URL(string: "https://api-fxpractice.oanda.com/v3/instruments/\(instrument)/candles?granularity=\(granularity)&count=\(count)&price=M") else {
+            throw MarketDataError.noData
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("UNIX", forHTTPHeaderField: "Accept-Datetime-Format")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 429 { throw MarketDataError.rateLimited }
+        guard code == 200 else { throw MarketDataError.apiError("OANDA HTTP \(code)") }
+        return try JSONDecoder().decode(OandaResponse.self, from: data).candles.compactMap { item in
+            guard let t = Double(item.time), let o = Double(item.mid.o), let h = Double(item.mid.h),
+                  let l = Double(item.mid.l), let c = Double(item.mid.c) else { return nil }
+            return Candle(time: Int64(t) * 1000, open: o, high: h, low: l, close: c)
+        }
     }
 
     // MARK: - Demo Data

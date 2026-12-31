@@ -364,7 +364,7 @@ final class TradingViewModel: ObservableObject {
         guard !isDemoMode else { return }
         let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
         let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !apiKey.isEmpty else { return }
+        guard !apiKey.isEmpty, !apiKey.contains("-") else { return }
 
         lastConnectAt = Date()
         wsConnected = false
@@ -438,8 +438,34 @@ final class TradingViewModel: ObservableObject {
 
         if isDemoMode {
             generateSimulatedMicroTick(nowMs: nowMs)
+        } else if (UserDefaults.standard.string(forKey: "apiKey") ?? "").contains("-") {
+            pollOanda()
         } else {
             keepSocketAlive()
+        }
+    }
+
+    private var isPollingOanda = false
+
+    // هەر چرکەیەک نرخی نوێ لە OANDA
+    private func pollOanda() {
+        if let backoff = apiBackoffUntil, Date() < backoff { return }
+        guard !isPollingOanda, Date().timeIntervalSince(lastPricePollAt) >= 1 else { return }
+        isPollingOanda = true
+        lastPricePollAt = Date()
+        let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
+        Task {
+            defer { isPollingOanda = false }
+            do {
+                let price = try await market.fetchLatestPrice(symbol: symbol)
+                guard symbol == (UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD") else { return }
+                feedSource = "OANDA LIVE"
+                isRealtimeConnected = true
+                applyTick(price: price, timestampMs: Int64(Date().timeIntervalSince1970 * 1000), source: .restPoll)
+            } catch {
+                apiBackoffUntil = Date().addingTimeInterval(10)
+                feedSource = "OANDA — پچڕا"
+            }
         }
     }
 
