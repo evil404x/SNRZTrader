@@ -37,93 +37,38 @@ final class SNRZEngine {
         var hasN: Bool = false
     }
 
-    func onCandle(tf: String, candle: Candle, atr: Double,
-                  allCandles: [Candle]) -> Signal? {
-        var newSignal: Signal? = nil
+    // MARK: - 1) Zone state machine (بێ سیگنال)
 
-        if tf == "60" { updateTrend(candles: allCandles) }
-
-        if tf == "60" {
-            runEngine(tf: "H1", candle: candle, a: atr, state: &h1State)
-        } else if tf == "30" {
-            runEngine(tf: "M30", candle: candle, a: atr, state: &m30State)
+    /// تەنها state machine ی زۆنەکان. هیچ سیگنالێک دروست ناکات،
+    /// هیچ SL/TP چێک ناکات. دەبێت caller بە chronological بانگی بکات.
+    func runEngine(tf: String, candle: Candle, atr: Double) {
+        if tf == "H1" {
+            processZones(tf: "H1", candle: candle, a: atr, state: &h1State)
+        } else if tf == "M30" {
+            processZones(tf: "M30", candle: candle, a: atr, state: &m30State)
         }
-
-        if pos != 0 {
-            let hitSL = pos == 1 ? candle.low <= pSL : candle.high >= pSL
-            let hitTP = pos == 1 ? candle.high >= pTP : candle.low <= pTP
-            if hitSL || hitTP { pos = 0 }
-        }
-
-        var sig = 0
-        var sl: Double = .nan
-        var sigName = ""
-
-        var i = zones.count - 1
-        while i >= 0 {
-            let z = zones[i]
-            if z.tf == "M30" && z.state.rawValue >= 2 {
-                for k in zones where k.tf == "H1" && k.state.rawValue >= 2
-                    && !k.dead && k.dir == z.dir
-                    && abs(k.top - z.top) < dupTol * atr
-                    && abs(k.bot - z.bot) < dupTol * atr {
-                    z.dead = true
-                }
-            }
-            if z.dead { zones.remove(at: i); i -= 1; continue }
-
-            let up = z.dir == 1
-            if z.state == .inverted || (freshSig && z.state == .valid) {
-                if z.away && (up ? candle.low <= z.top : candle.high >= z.bot) {
-                    z.away = false
-                    z.touches += 1
-                    if z.touches == 1 { z.lvl = z.ext }
-                    let good = up
-                        ? (candle.close > candle.open && candle.close > z.top)
-                        : (candle.close < candle.open && candle.close < z.bot)
-                    if good && (z.respected || z.bos)
-                        && (!useTrend || trend == z.dir) {
-                        sig = z.dir
-                        sl = up
-                            ? min(z.bot, candle.low) - slMult * atr
-                            : max(z.top, candle.high) + slMult * atr
-                        sigName = z.name()
-                    }
-                    if z.touches >= maxTouch { z.dead = true }
-                } else if up ? candle.low > z.top : candle.high < z.bot {
-                    z.away = true
-                }
-            }
-            i -= 1
-        }
-
-        if sig != 0 && pos == 0 {
-            var tp: Double = .nan
-            for z in zones where !z.dead && z.state.rawValue >= 2 && z.dir == -sig {
-                if sig == 1 && z.bot > candle.close {
-                    tp = tp.isNaN ? z.bot : min(tp, z.bot)
-                } else if sig == -1 && z.top < candle.close {
-                    tp = tp.isNaN ? z.top : max(tp, z.top)
-                }
-            }
-            let risk = abs(candle.close - sl)
-            if tp.isNaN || abs(tp - candle.close) >= risk {
-                if tp.isNaN { tp = candle.close + Double(sig) * rr * risk }
-                pos = sig
-                pSL = sl; pTP = tp
-                newSignal = Signal(direction: sig, entry: candle.close,
-                                   sl: sl, tp: tp, name: sigName,
-                                   time: candle.time, rsiAtSignal: 0)
-            }
-        }
-        return newSignal
     }
 
-    private func updateTrend(candles: [Candle]) {
+    // MARK: - 2) SL/TP check (لەسەر M30 bar)
+
+    /// ئەگەر پۆزیشنی کراوە هەبێت، چێک دەکات ئایا ئەم M30 bar
+    /// SL/TP ی پێکاوە. لە hit دا `pos` دەگەڕێتەوە 0.
+    func checkSLTP(candle: Candle) {
+        guard pos != 0 else { return }
+        let hitSL = pos == 1 ? candle.low <= pSL : candle.high >= pSL
+        let hitTP = pos == 1 ? candle.high >= pTP : candle.low <= pTP
+        if hitSL || hitTP { pos = 0 }
+    }
+
+    // MARK: - 3) Trend (chart TF = M30)
+
+    /// Trend لەسەر M30 swing highs/lows — وەک Pine
+    /// `ta.pivothigh(high, trLen, trLen)` لەسەر chart TF.
+    func updateTrend(candles: [Candle]) {
         guard candles.count > trLen * 2 else { return }
         let idx = candles.count - trLen - 1
         if idx >= trLen {
-            let seg = candles[(idx-trLen)...(idx+trLen)]
+            let seg = candles[(idx - trLen)...(idx + trLen)]
             let h = candles[idx].high
             let l = candles[idx].low
             if h == seg.map({ $0.high }).max() { swH = h }
@@ -135,8 +80,96 @@ final class SNRZEngine {
         }
     }
 
-    private func runEngine(tf: String, candle: Candle,
-                           a: Double, state: inout TFState) {
+    // MARK: - 4) Signal detection (لەسەر M30 bar)
+
+    /// Signal detection لەسەر M30 bar.
+    /// هەموو زۆنەکان (H1 + M30) چێک دەکات — وەک Pine `for z in zones`.
+    /// `pos` / `pSL` / `pTP` نوێ دەکاتەوە کاتێک سیگنالێک دروست دەبێت.
+    func detectSignal(candle: Candle, atr: Double) -> Signal? {
+        // 1) Duplicate removal: M30 copy of H1 zone
+        var i = zones.count - 1
+        while i >= 0 {
+            let z = zones[i]
+            if z.tf == "M30" && z.state.rawValue >= 2 {
+                for k in zones where k.tf == "H1" && k.state.rawValue >= 2
+                    && !k.dead && k.dir == z.dir
+                    && abs(k.top - z.top) < dupTol * atr
+                    && abs(k.bot - z.bot) < dupTol * atr {
+                    z.dead = true
+                }
+            }
+            if z.dead {
+                zones.remove(at: i)
+                i -= 1
+                continue
+            }
+            i -= 1
+        }
+
+        // 2) Walk zones — iterating backwards بۆ match Pine
+        //    (کۆنترین زۆن دوایین جار چێک دەکرێت → ئەگەر چەند trigger بکەن،
+        //     کۆنترینیان سیگنالەکە دەردەهێنێت — وەک Pine)
+        var sig = 0
+        var sl: Double = .nan
+        var sigName = ""
+
+        for z in zones.reversed() {
+            let up = z.dir == 1
+            let qualifies = z.state == .inverted || (freshSig && z.state == .valid)
+            guard qualifies else { continue }
+
+            let touched = z.away && (up ? candle.low <= z.top : candle.high >= z.bot)
+            if touched {
+                z.away = false
+                z.touches += 1
+                if z.touches == 1 { z.lvl = z.ext }
+
+                let good = up
+                    ? (candle.close > candle.open && candle.close > z.top)
+                    : (candle.close < candle.open && candle.close < z.bot)
+
+                if good && (z.respected || z.bos)
+                    && (!useTrend || trend == z.dir) {
+                    sig = z.dir
+                    sl = up
+                        ? min(z.bot, candle.low) - slMult * atr
+                        : max(z.top, candle.high) + slMult * atr
+                    sigName = z.name()
+                }
+                if z.touches >= maxTouch { z.dead = true }
+            } else if up ? candle.low > z.top : candle.high < z.bot {
+                z.away = true
+            }
+        }
+
+        // 3) Signal emission — تەنها ئەگەر سیگنال هەبێت و پۆزیشن کراوە نییە
+        guard sig != 0 && pos == 0 else { return nil }
+
+        var tp: Double = .nan
+        for z in zones where !z.dead && z.state.rawValue >= 2 && z.dir == -sig {
+            if sig == 1 && z.bot > candle.close {
+                tp = tp.isNaN ? z.bot : min(tp, z.bot)
+            } else if sig == -1 && z.top < candle.close {
+                tp = tp.isNaN ? z.top : max(tp, z.top)
+            }
+        }
+        let risk = abs(candle.close - sl)
+        if tp.isNaN || abs(tp - candle.close) >= risk {
+            if tp.isNaN { tp = candle.close + Double(sig) * rr * risk }
+            pos = sig
+            pSL = sl
+            pTP = tp
+            return Signal(direction: sig, entry: candle.close,
+                          sl: sl, tp: tp, name: sigName,
+                          time: candle.time, rsiAtSignal: 0)
+        }
+        return nil
+    }
+
+    // MARK: - Zone state machine (private)
+
+    private func processZones(tf: String, candle: Candle,
+                              a: Double, state: inout TFState) {
         let t = candle.time
         let o = candle.open, h = candle.high
         let l = candle.low, c = candle.close
