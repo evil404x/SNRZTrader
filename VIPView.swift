@@ -50,6 +50,7 @@ struct VIPView: View {
                 }
                 if !account.message.isEmpty { Text(account.message).foregroundColor(.red) }
             }
+            .themed()
             .task { await account.refresh() }
             .navigationTitle("VIP")
         }

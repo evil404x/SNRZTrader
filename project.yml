@@ -12,8 +12,10 @@ targets:
       - path: .
         includes:
           - "*.swift"
+      - path: Assets.xcassets
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.snrz.trader
         GENERATE_INFOPLIST_FILE: NO

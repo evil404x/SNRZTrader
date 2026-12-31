@@ -54,11 +54,16 @@ struct SettingsView: View {
                     Button("نوێکردنەوەی داتا") { vm.reload() }
                 }
 
+                Section {
+                    Text("Powered by sardarr").font(.headline).foregroundStyle(Theme.accent)
+                }
+
                 Section("ناساندن / Attribution") {
                     Link("TradingView Lightweight Charts™ — tradingview.com", destination: URL(string: "https://www.tradingview.com/")!)
                         .font(.caption)
                 }
             }
+            .themed()
             .navigationTitle("ڕێکخستن")
             .onAppear {
                 keyDraft = apiKey

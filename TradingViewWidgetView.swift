@@ -87,12 +87,12 @@ struct TradingViewWidgetView: UIViewRepresentable {
     }
     function init(){
       chart=LightweightCharts.createChart(c,{autoSize:true,
-        layout:{background:{color:'#000'},textColor:'#999'},
+        layout:{background:{color:'#000'},textColor:'#8b93a7',attributionLogo:false},
         grid:{vertLines:{color:'#141414'},horzLines:{color:'#141414'}},
         crosshair:{mode:0},
         timeScale:{timeVisible:true,secondsVisible:false,rightOffset:6},
         handleScroll:{vertTouchDrag:true}});
-      s=chart.addCandlestickSeries();
+      s=chart.addCandlestickSeries({upColor:'#2ee6a8',downColor:'#ff5d73',wickUpColor:'#2ee6a8',wickDownColor:'#ff5d73',borderVisible:false});
       // دوای دەستلێدان، نرخ ئازاد دەجوڵێت و لە شوێنی خۆی دەمێنێتەوە
       c.addEventListener('touchstart',()=>chart.priceScale('right').applyOptions({autoScale:false}),{passive:true});
       draw(); frame();

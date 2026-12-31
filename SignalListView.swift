@@ -2,72 +2,55 @@ import SwiftUI
 
 struct SignalListView: View {
     let signals: [Signal]
-    var activeZonesCount: Int = 0
-    var isDemo: Bool = false
+    let activeZonesCount: Int
+    let isDemo: Bool
     var onReload: (() -> Void)? = nil
 
     var body: some View {
-        NavigationView {
-            Group {
-                if signals.isEmpty {
-                    VStack(spacing: 16) {
-                        Image(systemName: "bell.slash")
-                            .font(.system(size: 44))
-                            .foregroundColor(.gray)
-                        Text("هیچ سیگنالێکی پشتڕاستکراو نییە")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                        Text("\(activeZonesCount) زۆنی چالاک هەیە. چاوەڕێی پەکەوتنەوە بۆ زۆنەکان بکە یان لە ڕێکخستن فلتەرەکان ڕێکبخە.")
-                            .font(.caption)
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 24)
-                        if isDemo {
-                            Text("لە دۆخی Demo دا سیگنالی نموونەیی پیشان دەدرێت ئەگەر زۆنێک تاقی بکرێتەوە.")
-                                .font(.caption2)
-                                .foregroundColor(.orange.opacity(0.8))
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
-                        }
-                        if let onReload {
-                            Button {
-                                onReload()
-                            } label: {
-                                Label("نوێکردنەوەی داتا", systemImage: "arrow.clockwise")
-                            }
-                            .buttonStyle(.borderedProminent)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(signals) { s in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(s.isBuy ? "BUY" : "SELL")
-                                    .font(.headline)
-                                    .foregroundColor(s.isBuy ? .teal : .red)
-                                Text(s.name).font(.subheadline).foregroundColor(.white)
-                                Spacer()
-                                Text("R:R \(String(format: "%.1f", s.rr))")
-                                    .font(.caption).foregroundColor(.gray)
-                            }
-                            HStack(spacing: 12) {
-                                Text("E \(String(format: "%.2f", s.entry))")
-                                Text("SL \(String(format: "%.2f", s.sl))").foregroundColor(.red.opacity(0.9))
-                                Text("TP \(String(format: "%.2f", s.tp))").foregroundColor(.teal)
-                            }
-                            .font(.caption.monospaced())
-                            Text("RSI: \(String(format: "%.1f", s.rsiAtSignal))")
-                                .font(.caption2).foregroundColor(.gray)
-                        }
-                        .padding(.vertical, 4)
-                        .listRowBackground(Color.white.opacity(0.06))
-                    }
-                    .scrollContentBackground(.hidden)
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                HStack {
+                    Text("\(signals.count) سیگنال · \(activeZonesCount) زۆن").foregroundStyle(.secondary)
+                    Spacer()
+                    if let onReload { Button(action: onReload) { Image(systemName: "arrow.clockwise") }.tint(Theme.accent) }
                 }
+                if isDemo { Text("DEMO — داتای ساختە، ترەیدی پێ مەکە").font(.caption).foregroundStyle(.orange) }
+                if signals.isEmpty { Text("هێشتا سیگنال نییە").foregroundStyle(.secondary).padding(.top, 60) }
+                ForEach(signals) { s in card(s) }
             }
-            .background(Color.black.ignoresSafeArea())
-            .navigationTitle("سیگنالەکان")
+            .padding(16)
         }
+        .background(Theme.bg)
+    }
+
+    private func card(_ s: Signal) -> some View {
+        let color = s.isBuy ? Theme.accent : Theme.sell
+        return VStack(spacing: 12) {
+            HStack {
+                Text(s.isBuy ? "BUY" : "SELL").font(.headline.bold()).foregroundStyle(color)
+                Text(s.name).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text(Date(timeIntervalSince1970: Double(s.time) / 1000), format: .dateTime.month().day().hour().minute())
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            HStack {
+                value("Entry", s.entry, .white)
+                value("SL", s.sl, Theme.sell)
+                value("TP", s.tp, Theme.accent)
+            }
+            Text("R:R \(String(format: "%.1f", s.rr)) · RSI \(String(format: "%.1f", s.rsiAtSignal))")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(color.opacity(0.3)))
+    }
+
+    private func value(_ title: String, _ v: Double, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(String(format: "%.6g", v)).font(.subheadline.monospacedDigit().bold()).foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
