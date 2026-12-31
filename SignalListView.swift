@@ -5,6 +5,7 @@ struct SignalListView: View {
     let activeZonesCount: Int
     let isDemo: Bool
     var onReload: (() -> Void)? = nil
+    @EnvironmentObject var vm: TradingViewModel
 
     var body: some View {
         ScrollView {
@@ -16,7 +17,17 @@ struct SignalListView: View {
                 }
                 if isDemo { Text("DEMO — داتای ساختە، ترەیدی پێ مەکە").font(.caption).foregroundStyle(.orange) }
                 if signals.isEmpty { Text("هێشتا سیگنال نییە").foregroundStyle(.secondary).padding(.top, 60) }
-                ForEach(signals) { s in card(s) }
+                ForEach(signals) { s in
+                    let o = vm.outcome(s)
+                    card(s).opacity(o == 0 ? 1 : 0.45)
+                        .overlay(alignment: .top) {
+                            if o != 0 {
+                                Text(o == 1 ? "بەسەرچوو · TP ✓" : "بەسەرچوو · SL ✕").font(.caption.bold())
+                                    .foregroundStyle(.black).padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(o == 1 ? Theme.accent : Theme.sell, in: Capsule()).offset(y: -6)
+                            }
+                        }
+                }
             }
             .padding(16)
         }

@@ -650,3 +650,15 @@ final class TradingViewModel: ObservableObject {
         if !confirm.requireNews || newsSafe { notifyIfNew(signals.first) }
     }
 }
+
+
+extension TradingViewModel {
+    /// 1 = TP, -1 = SL, 0 = چالاک. تەنها بۆ نیشاندانە، ستراتیژی ناگۆڕێت
+    func outcome(_ s: Signal) -> Int {
+        for c in (candleCache[.m30] ?? chartCandles) where c.time > s.time {
+            if s.isBuy ? c.low <= s.sl : c.high >= s.sl { return -1 }
+            if s.isBuy ? c.high >= s.tp : c.low <= s.tp { return 1 }
+        }
+        return 0
+    }
+}

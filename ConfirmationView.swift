@@ -3,56 +3,54 @@ import SwiftUI
 struct ConfirmationView: View {
     @EnvironmentObject var vm: TradingViewModel
 
-    private func countdownText(_ sec: Int) -> String {
-        if sec >= 3600 { return String(format: "%d:%02d:%02d", sec/3600, (sec%3600)/60, sec%60) }
-        return String(format: "%02d:%02d", sec/60, sec%60)
-    }
-
     var body: some View {
-        NavigationView {
-            List {
-                Section("Live") {
-                    HStack {
-                        Circle().fill(vm.isDemoMode ? Color.orange : Color.green).frame(width: 8, height: 8)
-                        Text(vm.feedSource)
-                        Spacer()
-                        Text(String(format: "%.2f", vm.livePrice))
-                            .font(.system(.subheadline, design: .monospaced).bold())
-                    }
-                    HStack {
-                        Image(systemName: "clock")
-                        Text("\(vm.selectedTimeframe.displayName) · \(countdownText(vm.secondsToCandleClose))")
-                        Spacer()
-                        Text(vm.statusMessage).font(.caption).foregroundColor(.gray).lineLimit(1)
-                    }
+        let zones = vm.zones.filter { !$0.dead }
+        let rsiOK = vm.currentRSI <= 40 || vm.currentRSI >= 60
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                VStack(spacing: 6) {
+                    Text(vm.feedSource).font(.caption).foregroundStyle(vm.isDemoMode ? .orange : Theme.accent)
+                    Text(String(format: "%.6g", vm.livePrice)).font(.system(size: 40, weight: .bold, design: .rounded))
+                }
+                .frame(maxWidth: .infinity).modifier(Card())
+
+                Text("پشکنینەکان").font(.headline)
+                HStack(spacing: 12) {
+                    tile("RSI (M15)", String(format: "%.1f", vm.currentRSI), rsiOK)
+                    tile("هەواڵ", vm.newsSafe ? "ئارامە" : "مەترسی", vm.newsSafe)
                 }
 
-                Section("پشکنینەکان") {
+                Text("زۆنە چالاکەکان (\(zones.count))").font(.headline)
+                ForEach(zones) { z in
                     HStack {
-                        Image(systemName: vm.currentRSI <= 40 || vm.currentRSI >= 60 ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundColor(vm.currentRSI <= 40 || vm.currentRSI >= 60 ? .green : .red)
-                        Text("RSI: \(String(format: "%.1f", vm.currentRSI))")
-                        Spacer()
-                        Text("M15 Filter").font(.caption).foregroundColor(.gray)
-                    }
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundColor(.orange)
-                        Text("هەواڵ: پشکنین ناکرێت (سەرچاوە نییە)")
-                    }
-                }
-
-                Section("زۆنە چالاکەکان (\(vm.zones.filter { !$0.dead }.count))") {
-                    ForEach(vm.zones.filter { !$0.dead }) { z in
+                        Capsule().fill(z.dir == 1 ? Theme.accent : .orange).frame(width: 4, height: 38)
                         VStack(alignment: .leading) {
-                            Text(z.name()).font(.headline)
-                            Text("Top: \(String(format: "%.2f", z.top)) · Bot: \(String(format: "%.2f", z.bot))").font(.caption)
-                            Text("State: \(z.state.rawValue) · Touches: \(z.touches)").font(.caption2).foregroundColor(.gray)
+                            Text(z.name()).font(.subheadline.bold())
+                            Text("\(z.state.rawValue) · \(z.touches)×").font(.caption2).foregroundStyle(.secondary)
                         }
+                        Spacer()
+                        Text(String(format: "%.6g\n%.6g", z.top, z.bot)).font(.caption.monospacedDigit())
                     }
+                    .modifier(Card())
                 }
             }
-            .navigationTitle("پشتڕاستکردنەوە")
+            .padding(16)
         }
+        .background(Theme.bg)
+    }
+
+    private func tile(_ title: String, _ value: String, _ ok: Bool) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: ok ? "checkmark.seal.fill" : "xmark.seal.fill").font(.title2).foregroundStyle(ok ? Theme.accent : Theme.sell)
+            Text(value).font(.headline)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity).modifier(Card())
+    }
+}
+
+private struct Card: ViewModifier {
+    func body(content: Content) -> some View {
+        content.padding(14).background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
     }
 }

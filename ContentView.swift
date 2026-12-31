@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct ContentView: View {
     @EnvironmentObject var vm: TradingViewModel
@@ -95,7 +96,12 @@ struct ContentView: View {
                     UserDefaults.standard.set(c["vip"], forKey: "vipText")
                     announce = c["announce"] ?? ""
                     lock = c["lock"] ?? ""
-                    if let m = c["msg"], m != seenMsg { message = m }
+                    if let m = c["msg"], !m.isEmpty, m != seenMsg {
+                        seenMsg = m
+                        let note = UNMutableNotificationContent()
+                        note.title = "SNRZ Trader"; note.body = m; note.sound = .default
+                        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil), withCompletionHandler: nil)
+                    }
                 }
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
