@@ -125,9 +125,11 @@ final class SNRZEngine {
                 if d > 0 && d < risk { near = true }
             }
             z.note = ""
-            let signal = Signal(direction: z.dir, entry: c.close, sl: sl, tp: tp,
+            var signal = Signal(direction: z.dir, entry: c.close, sl: sl, tp: tp,
                                 name: z.name() + " + M5 " + how + (near ? " ⚠️ زۆنی نزیک" : ""),
                                 time: c.time, rsiAtSignal: 0)
+            signal.zTop = z.top
+            signal.zBot = z.bot
             openSignals.append(signal)
             result = signal
         }

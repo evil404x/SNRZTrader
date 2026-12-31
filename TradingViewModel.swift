@@ -32,7 +32,7 @@ final class TradingViewModel: ObservableObject {
     private var newsEvents: [NewsEvent] = []
     private var lastNewsAt = Date.distantPast
 
-    var visibleSignals: [Signal] { UserDefaults.standard.bool(forKey: "isVIP") ? signals : [] }
+    var visibleSignals: [Signal] { UserDefaults.standard.bool(forKey: "isVIP") && !Discipline.locked ? signals : [] }
 
     private func updateNewsSafety() {
         let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
@@ -124,7 +124,7 @@ final class TradingViewModel: ObservableObject {
     }
 
     private func notifyIfNew(_ sig: Signal?) {
-        guard let s = sig, !isDemoMode, UserDefaults.standard.bool(forKey: "isVIP") else { return }
+        guard let s = sig, !isDemoMode, !Discipline.locked, UserDefaults.standard.bool(forKey: "isVIP") else { return }
         let last = Int64(UserDefaults.standard.integer(forKey: "lastNotified"))
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         guard s.time > last, now - s.time < 900_000 else { return }
@@ -133,6 +133,7 @@ final class TradingViewModel: ObservableObject {
         c.title = (s.isBuy ? "BUY " : "SELL ") + s.name
         c.body = String(format: "ENTRY %.2f  SL %.2f  TP %.2f", s.entry, s.sl, s.tp)
         c.sound = .default
+        Voice.shared.play(s.isBuy ? "buy" : "sell")
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(s.time)", content: c, trigger: nil))
     }
 
@@ -700,7 +701,7 @@ final class TradingViewModel: ObservableObject {
             }
             if let s = engine.onM5(candle: c, index: i, atr: a5[i], swingHigh: swH, swingLow: swL) {
                 found.append(Signal(direction: s.direction, entry: s.entry, sl: s.sl, tp: s.tp,
-                                    name: s.name, time: s.time, rsiAtSignal: r5[i]))
+                                    name: s.name, time: s.time, rsiAtSignal: r5[i], zTop: s.zTop, zBot: s.zBot))
             }
         }
         advance(to: Int64.max - 1)
@@ -713,6 +714,9 @@ final class TradingViewModel: ObservableObject {
         }
         updateNewsSafety()
         if newsSafe { notifyIfNew(signals.first) }
+        if !isDemoMode, !Discipline.locked, UserDefaults.standard.bool(forKey: "isVIP"), let price = m5Candles.last?.close {
+            Proximity.check(price: price, zones: zones, symbol: UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD")
+        }
     }
 }
 
