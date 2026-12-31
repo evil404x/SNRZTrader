@@ -173,7 +173,15 @@ struct MarketDataService: Sendable {
             }
         }
         if code == 401 || code == 403 {
-            throw MarketDataError.apiError("OANDA HTTP \(code): Token هەڵەیە یان هەڵوەشاوەتەوە")
+            let hint: String
+            if token.range(of: #"^\d{3}-\d{3}-\d+-\d{3}$"#, options: .regularExpression) != nil {
+                hint = "ئەمە ژمارەی هەژمارە (Account ID)ە، Token نییە"
+            } else if token.range(of: "^[0-9a-fA-F]{32}-[0-9a-fA-F]{32}$", options: .regularExpression) == nil {
+                hint = "شێوەی Token تەواو نییە (\(token.count) پیت، دەبێت 65 بێت)"
+            } else {
+                hint = "OANDA Tokenەکەی ڕەتکردەوە: Tokenێکی نوێ دروست بکە"
+            }
+            throw MarketDataError.apiError("OANDA HTTP \(code): \(hint)")
         }
         if code == 429 { throw MarketDataError.rateLimited }
         guard code == 200 else { throw MarketDataError.apiError("OANDA HTTP \(code)") }
