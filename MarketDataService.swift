@@ -34,6 +34,7 @@ struct MarketDataService: Sendable {
             .init(name: "symbol", value: symbol),
             .init(name: "interval", value: interval),
             .init(name: "outputsize", value: "\(outputsize)"),
+            .init(name: "timezone", value: "UTC"),
             .init(name: "apikey", value: apiKey)
         ]
 
@@ -104,6 +105,10 @@ struct MarketDataService: Sendable {
                 throw MarketDataError.rateLimited
             }
             throw MarketDataError.apiError(msg)
+        }
+        // TwelveData نرخ وەک String دەنێرێت
+        if let text = json["price"] as? String, let price = Double(text) {
+            return price
         }
         if let price = (json["price"] as? NSNumber)?.doubleValue {
             return price

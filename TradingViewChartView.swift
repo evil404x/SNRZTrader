@@ -11,6 +11,7 @@ private typealias ChartLayoutOptions = LayoutOptions
 private struct TVChartViewRepresentable: UIViewRepresentable {
     let candles: [Candle]
     let signals: [Signal]
+    let timeframe: Timeframe
 
     func makeUIView(context: Context) -> LightweightCharts {
         let chart = LightweightCharts()
@@ -33,12 +34,18 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         timeScale.borderVisible = true
         timeScale.timeVisible = true
         timeScale.secondsVisible = false
-        timeScale.rightOffset = 4
+        timeScale.rightOffset = 6
+        timeScale.minBarSpacing = 2
 
         var chartOptions = ChartOptions()
         chartOptions.layout = layout
         chartOptions.rightPriceScale = rightScale
         chartOptions.timeScale = timeScale
+        chartOptions.crosshair = CrosshairOptions(mode: .normal)
+        chartOptions.grid = GridOptions(
+            verticalLines: GridLineOptions(color: "rgba(255,255,255,0.06)"),
+            horizontalLines: GridLineOptions(color: "rgba(255,255,255,0.06)")
+        )
 
         chart.applyOptions(options: chartOptions)
 
@@ -63,13 +70,13 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         context.coordinator.candleSeries = series
         context.coordinator.markersPlugin = markersPlugin
 
-        context.coordinator.update(candles: candles, signals: signals)
+        context.coordinator.update(candles: candles, signals: signals, timeframe: timeframe)
 
         return chart
     }
 
     func updateUIView(_ uiView: LightweightCharts, context: Context) {
-        context.coordinator.update(candles: candles, signals: signals)
+        context.coordinator.update(candles: candles, signals: signals, timeframe: timeframe)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -83,63 +90,85 @@ private struct TVChartViewRepresentable: UIViewRepresentable {
         // ✅ جۆری جێنەریکی SeriesMarkersPlugin
         var markersPlugin: SeriesMarkersPlugin<CandlestickSeries>?
 
-        private var lastCandleCount: Int = 0
-        private var lastFirstTime: Int64 = 0
-        private var lastLastTime: Int64 = 0
+        private var shownCandles: [Candle] = []
+        private var shownTimeframe: Timeframe?
+        private var shownPrecision: Double = 0
+        private var shownSignals: [Signal] = []
         private var lastSignalTime: Int64 = 0
 
         private var slPriceLine: PriceLine?
         private var tpPriceLine: PriceLine?
         private var entryPriceLine: PriceLine?
 
-        private var hasInitialFit = false
+        /// Lightweight Charts کات بە UTC پیشان دەدات، بۆیە کاتی ناوخۆ زیاد دەکەین
+        private func chartTime(_ ms: Int64) -> Time {
+            let date = Date(timeIntervalSince1970: Double(ms) / 1000)
+            return .utc(timestamp: Double(ms / 1000) + Double(TimeZone.current.secondsFromGMT(for: date)))
+        }
 
-        func update(candles: [Candle], signals: [Signal]) {
+        private func bar(_ c: Candle) -> CandlestickData {
+            CandlestickData(time: chartTime(c.time), open: c.open, high: c.high, low: c.low, close: c.close)
+        }
+
+        func update(candles: [Candle], signals: [Signal], timeframe: Timeframe) {
             guard let chart = chart, let series = candleSeries, let markers = markersPlugin else { return }
-            guard !candles.isEmpty else { return }
-
-            // ✅ .utc(timestamp:) بۆ کاتی Unix
-            let data: [CandlestickData] = candles.map { c in
-                CandlestickData(
-                    time: .utc(timestamp: Double(c.time / 1000)),
-                    open: c.open,
-                    high: c.high,
-                    low: c.low,
-                    close: c.close
-                )
-            }
-
-            let structureChanged = data.count != lastCandleCount
-                || candles.first?.time != lastFirstTime
-                || candles.last?.time != lastLastTime
-
-            if structureChanged {
-                series.setData(data: data)
-                if !hasInitialFit {
-                    chart.timeScale().fitContent()
-                    hasInitialFit = true
+            guard let last = candles.last else {
+                if !shownCandles.isEmpty {
+                    series.setData(data: [CandlestickData]())
+                    shownCandles = []
+                    shownTimeframe = nil
                 }
-            } else if let last = data.last {
-                series.update(bar: last)
+                return
             }
 
-            lastCandleCount = data.count
-            lastFirstTime = candles.first?.time ?? 0
-            lastLastTime = candles.last?.time ?? 0
-
-            // ✅ نوێکردنەوەی مارکەرەکان
-            let markerData: [SeriesMarker] = signals.reversed().map { s in
-                SeriesMarker(
-                    time: .utc(timestamp: Double(s.time / 1000)),
-                    position: s.isBuy ? .belowBar : .aboveBar,
-                    shape: s.isBuy ? .arrowUp : .arrowDown,
-                    color: s.isBuy ? "#10B981" : "#EF4444",
-                    text: s.isBuy ? "BUY" : "SELL"
-                )
+            let precision: Double = last.close < 20 ? 5 : 2
+            if precision != shownPrecision {
+                var options = CandlestickSeriesOptions()
+                options.priceFormat = .builtIn(BuiltInPriceFormat(
+                    type: .price, precision: precision, minMove: precision == 5 ? 0.00001 : 0.01))
+                series.applyOptions(options: options)
+                shownPrecision = precision
             }
-            markers.setMarkers(markerData)
 
-            updateSignalPriceLines(series: series, latestSignal: signals.first)
+            // تەنها دوا کاندڵ گۆڕاوە یان یەک کاندڵی نوێ زیاد بووە → update (بێ لەرزین)
+            let n = shownCandles.count
+            let sameHistory = timeframe == shownTimeframe && n > 0
+                && (candles.count == n || candles.count == n + 1)
+                && candles.first == shownCandles.first
+                && candles.prefix(n - 1).elementsEqual(shownCandles.prefix(n - 1))
+
+            if sameHistory {
+                for c in candles.suffix(candles.count - n + 1) {
+                    series.update(bar: bar(c))
+                }
+            } else {
+                series.setData(data: candles.map { bar($0) })
+                if timeframe != shownTimeframe {
+                    let count = Double(candles.count)
+                    let visible = Double(timeframe.defaultVisibleBars)
+                    chart.timeScale().setVisibleLogicalRange(
+                        range: FromToRange(from: count - visible, to: count + 6))
+                }
+            }
+
+            let timeframeChanged = timeframe != shownTimeframe
+            shownCandles = candles
+            shownTimeframe = timeframe
+
+            if signals != shownSignals || timeframeChanged {
+                let markerData: [SeriesMarker] = signals.reversed().map { s in
+                    SeriesMarker(
+                        time: chartTime(s.time),
+                        position: s.isBuy ? .belowBar : .aboveBar,
+                        shape: s.isBuy ? .arrowUp : .arrowDown,
+                        color: s.isBuy ? "#10B981" : "#EF4444",
+                        text: s.isBuy ? "BUY" : "SELL"
+                    )
+                }
+                markers.setMarkers(markerData)
+                shownSignals = signals
+                updateSignalPriceLines(series: series, latestSignal: signals.first)
+            }
         }
 
         private func updateSignalPriceLines(series: CandlestickSeries, latestSignal: Signal?) {
@@ -193,8 +222,10 @@ struct TradingViewChartView: View {
             Divider().background(Color.white.opacity(0.1))
             TVChartViewRepresentable(
                 candles: vm.chartCandles,
-                signals: vm.signals
+                signals: vm.signals,
+                timeframe: vm.selectedTimeframe
             )
+            .overlay(alignment: .topLeading) { ohlcLegend }
             .background(Color.black)
         }
         .background(Color.black)
@@ -260,6 +291,19 @@ struct TradingViewChartView: View {
             .padding(.bottom, 6)
         }
         .background(Color.black)
+    }
+
+    @ViewBuilder
+    private var ohlcLegend: some View {
+        if let c = vm.chartCandles.last, c.open > 0 {
+            let digits = c.close < 20 ? "%.5f" : "%.2f"
+            let change = (c.close - c.open) / c.open * 100
+            Text("O \(String(format: digits, c.open))  H \(String(format: digits, c.high))  L \(String(format: digits, c.low))  C \(String(format: digits, c.close))  \(String(format: "%+.2f%%", change))")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundColor(change >= 0 ? .white : Color(red: 0.23, green: 0.51, blue: 0.96))
+                .padding(6)
+                .allowsHitTesting(false)
+        }
     }
 
     private func formatCountdown(_ sec: Int) -> String {

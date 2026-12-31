@@ -39,6 +39,9 @@ final class TradingViewModel: ObservableObject {
     private var lastLoadedAt: Date?
     private var lastManualReloadAt: Date?
     private var apiBackoffUntil: Date?
+    private var lastHeartbeatAt = Date.distantPast
+    private var lastConnectAt = Date.distantPast
+    private var lastPricePollAt = Date.distantPast
     private var fetchingTimeframes: Set<Timeframe> = []
     private var simMomentum: Double = 0
     private var lastDemoBasePrice: Double = 4335.0
@@ -96,13 +99,20 @@ final class TradingViewModel: ObservableObject {
             return
         }
 
+        if !isDemoMode {
+            // لە دۆخی Live دا هەرگیز داتای ساختە پیشان نادرێت
+            chartCandles = []
+            rsiValues = []
+            statusMessage = "بارکردنی \(tf.displayName)..."
+            Task { await fetchTimeframeIfPossible(tf) }
+            return
+        }
+
         let anchorPrice = livePrice > 0 ? livePrice : lastDemoBasePrice
         let synth = MarketDataService.generateDemoCandles(for: tf, endPrice: anchorPrice)
         candleCache[tf] = synth
         applyChartCandles(synth)
-        statusMessage = "بارکردنی \(tf.displayName)..."
-
-        Task { await fetchTimeframeIfPossible(tf) }
+        updateStatusForCurrentTF()
     }
 
     private func applySettingsToEngines() {
@@ -148,6 +158,10 @@ final class TradingViewModel: ObservableObject {
             let h1 = try await h1Task
 
             apiBackoffUntil = nil
+            // داتای کۆن (Demo یان symbol ی پێشوو) دەسڕدرێتەوە
+            candleCache = [:]
+            livePrice = 0
+            lastTickTime = 0
             candleCache[.m30] = m30
             candleCache[.h1] = h1
             m30Candles = m30
@@ -166,9 +180,8 @@ final class TradingViewModel: ObservableObject {
                     candleCache[selectedTimeframe] = fetched
                     applyChartCandles(fetched)
                 } else {
-                    let synth = MarketDataService.generateDemoCandles(for: selectedTimeframe, endPrice: livePrice)
-                    candleCache[selectedTimeframe] = synth
-                    applyChartCandles(synth)
+                    chartCandles = []
+                    rsiValues = []
                 }
             }
 
@@ -250,19 +263,9 @@ final class TradingViewModel: ObservableObject {
                 return
             }
             var adjusted = fetched
-            if livePrice > 0, !adjusted.isEmpty {
-                let stepMs = Int64(tf.seconds) * 1000
-                let nowMs = lastTickTime > 0 ? lastTickTime : Int64(Date().timeIntervalSince1970 * 1000)
-                let bucket = (nowMs / stepMs) * stepMs
-                if let lastIdx = adjusted.indices.last {
-                    if adjusted[lastIdx].time == bucket {
-                        adjusted[lastIdx].high = max(adjusted[lastIdx].high, livePrice)
-                        adjusted[lastIdx].low = min(adjusted[lastIdx].low, livePrice)
-                        adjusted[lastIdx].close = livePrice
-                    } else if bucket > adjusted[lastIdx].time {
-                        adjusted.append(Candle(time: bucket, open: livePrice, high: livePrice, low: livePrice, close: livePrice))
-                    }
-                }
+            if livePrice > 0, lastTickTime > 0,
+               Int64(Date().timeIntervalSince1970 * 1000) - lastTickTime < 60_000 {
+                adjusted = merging(price: livePrice, at: lastTickTime, into: fetched, tf: tf)
             }
             candleCache[tf] = adjusted
             applyChartCandles(adjusted)
@@ -295,6 +298,9 @@ final class TradingViewModel: ObservableObject {
             h1Candles = candleCache[.h1] ?? h1
             lastLoadedAt = Date()
             processSNRZ()
+            if selectedTimeframe != .m30 && selectedTimeframe != .h1 {
+                await fetchTimeframeIfPossible(selectedTimeframe)
+            }
         } catch {
             if case MarketDataError.rateLimited = error {
                 apiBackoffUntil = Date().addingTimeInterval(90)
@@ -302,21 +308,29 @@ final class TradingViewModel: ObservableObject {
         }
     }
 
+    private func merging(price: Double, at timestampMs: Int64, into candles: [Candle], tf: Timeframe) -> [Candle] {
+        var arr = candles
+        guard let last = arr.last else { return arr }
+        let stepMs = Int64(tf.seconds) * 1000
+        // کاتی کاندڵی نوێ لە کاتی دوا کاندڵی API ـەوە دەژمێردرێت
+        if timestampMs >= last.time + stepMs {
+            let start = last.time + (timestampMs - last.time) / stepMs * stepMs
+            arr.append(Candle(time: start, open: price, high: price, low: price, close: price))
+            if arr.count > 1000 { arr.removeFirst(arr.count - 1000) }
+        } else if timestampMs >= last.time {
+            let i = arr.count - 1
+            arr[i].high = max(arr[i].high, price)
+            arr[i].low = min(arr[i].low, price)
+            arr[i].close = price
+        }
+        return arr
+    }
+
     private func mergeHistoryIntoCache(tf: Timeframe, fetched: [Candle]) {
         var adjusted = fetched
-        if livePrice > 0, !adjusted.isEmpty {
-            let stepMs = Int64(tf.seconds) * 1000
-            let nowMs = lastTickTime > 0 ? lastTickTime : Int64(Date().timeIntervalSince1970 * 1000)
-            let bucket = (nowMs / stepMs) * stepMs
-            if let lastIdx = adjusted.indices.last {
-                if adjusted[lastIdx].time == bucket {
-                    adjusted[lastIdx].high = max(adjusted[lastIdx].high, livePrice)
-                    adjusted[lastIdx].low = min(adjusted[lastIdx].low, livePrice)
-                    adjusted[lastIdx].close = livePrice
-                } else if bucket > adjusted[lastIdx].time {
-                    adjusted.append(Candle(time: bucket, open: livePrice, high: livePrice, low: livePrice, close: livePrice))
-                }
-            }
+        if livePrice > 0, lastTickTime > 0,
+           Int64(Date().timeIntervalSince1970 * 1000) - lastTickTime < 60_000 {
+            adjusted = merging(price: livePrice, at: lastTickTime, into: fetched, tf: tf)
         }
         candleCache[tf] = adjusted
         if selectedTimeframe == tf {
@@ -351,6 +365,8 @@ final class TradingViewModel: ObservableObject {
         let apiKey = (UserDefaults.standard.string(forKey: "apiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !apiKey.isEmpty else { return }
 
+        lastConnectAt = Date()
+        wsConnected = false
         wsManager?.disconnect()
         let manager = WebSocketManager(symbol: symbol, apiKey: apiKey)
         manager.onStateChange = { [weak self] connected in
@@ -419,31 +435,40 @@ final class TradingViewModel: ObservableObject {
             livePrice = chartCandles.last?.close ?? lastDemoBasePrice
         }
 
-        let wsRecentlyActive: Bool = {
-            guard wsConnected, let last = lastWSTickAt else { return false }
-            return Date().timeIntervalSince(last) < 2.0
-        }()
-
-        if !wsRecentlyActive {
+        if isDemoMode {
             generateSimulatedMicroTick(nowMs: nowMs)
+        } else {
+            keepSocketAlive()
+        }
+    }
+
+    private func keepSocketAlive() {
+        let now = Date()
+        if now.timeIntervalSince(lastHeartbeatAt) >= 10 {
+            lastHeartbeatAt = now
+            wsManager?.sendHeartbeat()
+        }
+        let silent = now.timeIntervalSince(lastWSTickAt ?? .distantPast) > 60
+        if (wsManager == nil || silent) && now.timeIntervalSince(lastConnectAt) > 60 {
+            reconnectWebSocketIfNeeded()
         }
     }
 
     private func generateSimulatedMicroTick(nowMs: Int64) {
         let basePrice = livePrice > 0 ? livePrice : lastDemoBasePrice
         let scale = max(basePrice * 0.000015, 0.02)
-        let vol = isDemoMode ? scale * 2.2 : scale * 0.9
+        let vol = scale * 2.2
 
         simMomentum = simMomentum * 0.82 + Double.random(in: -1...1) * 0.45
 
         var reversion = 0.0
-        if let last = chartCandles.last, isDemoMode {
+        if let last = chartCandles.last {
             reversion = (last.open - basePrice) * 0.035
         }
 
         let delta = (simMomentum + Double.random(in: -1...1) * 0.55) * vol + reversion
         let newPrice = max(basePrice + delta, 0.0001)
-        applyTick(price: newPrice, timestampMs: nowMs, source: isDemoMode ? .demoSim : .microSim)
+        applyTick(price: newPrice, timestampMs: nowMs, source: .demoSim)
     }
 
     private func onRestSyncTimer() async {
@@ -454,7 +479,7 @@ final class TradingViewModel: ObservableObject {
         guard !apiKey.isEmpty else { return }
 
         let shouldRefreshHistory: Bool = {
-            if let last = lastLoadedAt { return Date().timeIntervalSince(last) >= 55 }
+            if let last = lastLoadedAt { return Date().timeIntervalSince(last) >= 300 }
             return true
         }()
 
@@ -463,7 +488,9 @@ final class TradingViewModel: ObservableObject {
             return
         }
 
-        if !wsConnected {
+        let wsSilent = Date().timeIntervalSince(lastWSTickAt ?? .distantPast) > 15
+        if wsSilent && Date().timeIntervalSince(lastPricePollAt) >= 29 {
+            lastPricePollAt = Date()
             do {
                 let price = try await market.fetchLatestPrice(symbol: symbol)
                 apiBackoffUntil = nil
@@ -482,7 +509,6 @@ final class TradingViewModel: ObservableObject {
     private enum TickSource {
         case websocket
         case restPoll
-        case microSim
         case demoSim
     }
 
@@ -498,25 +524,11 @@ final class TradingViewModel: ObservableObject {
         if !keys.contains(selectedTimeframe) { keys.append(selectedTimeframe) }
 
         for tf in keys {
-            guard var arr = candleCache[tf], !arr.isEmpty else { continue }
-            let stepMs = Int64(tf.seconds) * 1000
-            let bucket = (timestampMs / stepMs) * stepMs
-
-            if let lastIdx = arr.indices.last {
-                if arr[lastIdx].time == bucket {
-                    arr[lastIdx].high = max(arr[lastIdx].high, price)
-                    arr[lastIdx].low = min(arr[lastIdx].low, price)
-                    arr[lastIdx].close = price
-                } else if bucket > arr[lastIdx].time {
-                    arr.append(Candle(time: bucket, open: price, high: price, low: price, close: price))
-                    if arr.count > 1000 { arr.removeFirst(arr.count - 1000) }
-                    if tf == .m30 { rolloverM30 = true }
-                    if tf == .h1 { rolloverH1 = true }
-                } else {
-                    continue
-                }
-            } else {
-                arr.append(Candle(time: bucket, open: price, high: price, low: price, close: price))
+            guard let old = candleCache[tf], !old.isEmpty else { continue }
+            let arr = merging(price: price, at: timestampMs, into: old, tf: tf)
+            if arr.last?.time != old.last?.time {
+                if tf == .m30 { rolloverM30 = true }
+                if tf == .h1 { rolloverH1 = true }
             }
             candleCache[tf] = arr
         }

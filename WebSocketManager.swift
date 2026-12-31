@@ -32,8 +32,7 @@ final class WebSocketManager: NSObject, URLSessionWebSocketDelegate, @unchecked 
         }
 
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 30
+        config.timeoutIntervalForRequest = 60
         session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         task = session?.webSocketTask(with: url)
         task?.resume()
@@ -55,6 +54,11 @@ final class WebSocketManager: NSObject, URLSessionWebSocketDelegate, @unchecked 
            let str = String(data: data, encoding: .utf8) {
             task.send(.string(str)) { _ in }
         }
+    }
+
+    /// TwelveData داوای heartbeat دەکات تا پەیوەندی نەپچڕێت
+    func sendHeartbeat() {
+        task?.send(.string("{\"action\":\"heartbeat\"}")) { _ in }
     }
 
     private func receiveLoop() {
