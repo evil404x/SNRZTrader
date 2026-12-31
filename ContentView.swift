@@ -13,6 +13,7 @@ struct ContentView: View {
     @AppStorage("seenMsg") private var seenMsg = ""
     @State private var message = ""
     @State private var lock = ""
+    @AppStorage("blockText") private var block = ""
     @State private var showNews = false
 
     private var tabs: [(String, String)] { [("chart.xyaxis.line", L("چارت")), ("bell.fill", L("سیگنال")), ("checkmark.shield", L("پشتڕاستکردن")), ("wrench.and.screwdriver", L("ئامرازەکان")), ("gearshape", L("ڕێکخستن")), ("person.crop.circle", L("هەژمار"))] }
@@ -25,7 +26,7 @@ struct ContentView: View {
                 Button { showNews = true } label: { Image(systemName: "newspaper.fill").padding(.horizontal, 8) }.tint(Theme.accent)
                 Button { showVIP = true } label: {
                     Label(isVIP ? "VIP ✓" : "VIP", systemImage: isVIP ? "crown.fill" : "crown")
-                        .font(.caption.bold()).foregroundStyle(isVIP ? Color.black : Theme.gold)
+                        .font(.k(.caption).bold()).foregroundStyle(isVIP ? Color.black : Theme.gold)
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(Theme.gold.opacity(isVIP ? 1 : 0.13), in: Capsule())
                         .shadow(color: isVIP ? Theme.gold.opacity(0.7) : .clear, radius: 10)
@@ -35,7 +36,7 @@ struct ContentView: View {
             .padding(.horizontal, 18).padding(.vertical, 8)
 
             if !announce.isEmpty {
-                Text(announce).font(.caption).frame(maxWidth: .infinity).padding(8)
+                Text(announce).font(.k(.caption)).frame(maxWidth: .infinity).padding(8)
                     .background(Theme.accent.opacity(0.14)).transition(.move(edge: .top))
             }
 
@@ -57,7 +58,7 @@ struct ContentView: View {
                     Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { tab = i } } label: {
                         VStack(spacing: 3) {
                             Image(systemName: tabs[i].0).font(.system(size: 18, weight: .medium))
-                            Text(tabs[i].1).font(.system(size: 10))
+                            Text(tabs[i].1).font(.custom("PeshangDes5-Bold", size: 10))
                         }
                         .foregroundStyle(tab == i ? Theme.accent : .gray)
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -77,10 +78,10 @@ struct ContentView: View {
         .onAppear { vm.start() }
         .sheet(isPresented: $showNews) { NewsView() }
         .overlay {
-            if !lock.isEmpty {
+            if !lock.isEmpty || !block.isEmpty {
                 VStack(spacing: 18) {
                     Image(systemName: "lock.fill").font(.system(size: 54)).foregroundStyle(Theme.gold)
-                    Text(lock).font(.headline).multilineTextAlignment(.center).padding(30)
+                    Text(block.isEmpty ? lock : block).font(.k(.headline)).multilineTextAlignment(.center).padding(30)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg.ignoresSafeArea())
             }
@@ -92,12 +93,14 @@ struct ContentView: View {
             await AccountStore().refresh()
             while !Task.isCancelled {
                 if let url = URL(string: apiURL + "?a=config"),
-                   let (data, _) = try? await URLSession.shared.data(from: url),
+                   let (data, _) = try? await URLSession.shared.data(for: signed(url)),
                    let c = try? JSONDecoder().decode([String: String].self, from: data) {
                     UserDefaults.standard.set(c["intro"], forKey: "intro")
                     UserDefaults.standard.set(c["vip"], forKey: "vipText")
                     announce = c["announce"] ?? ""
                     lock = c["lock"] ?? ""
+                    block = c["block"] ?? ""
+                    if !block.isEmpty { showVIP = false; showNews = false }
                     if let m = c["msg"], !m.isEmpty, m != seenMsg {
                         seenMsg = m
                         if !UserDefaults.standard.bool(forKey: "pushOK") {
@@ -114,6 +117,15 @@ struct ContentView: View {
             if phase == .active { vm.resumeLiveFeed() } else { vm.pauseLiveFeed() }
         }
         .preferredColorScheme(.dark)
+        .environment(\.font, .k(.body))
+        .multilineTextAlignment(rtl ? .trailing : .leading)
+    }
+
+    private func signed(_ url: URL) -> URLRequest {
+        var r = URLRequest(url: url)
+        r.setValue(Vault.device, forHTTPHeaderField: "X-Device")
+        r.setValue(Vault.get("token") ?? "", forHTTPHeaderField: "X-Token")
+        return r
     }
 
     private func page<V: View>(_ i: Int, @ViewBuilder _ content: () -> V) -> some View {

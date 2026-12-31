@@ -14,7 +14,7 @@ struct AccountView: View {
             VStack(spacing: 16) {
                 if let me = account.me { profile(me) } else { login }
                 if !account.message.isEmpty {
-                    Text(account.message).font(.footnote).foregroundStyle(Theme.sell)
+                    Text(account.message).font(.k(.footnote)).foregroundStyle(Theme.sell)
                 }
             }
             .padding(20)
@@ -27,13 +27,13 @@ struct AccountView: View {
     @ViewBuilder private func profile(_ me: Me) -> some View {
         VStack(spacing: 10) {
             Text(String(me.username.prefix(1)).uppercased())
-                .font(.largeTitle.bold()).foregroundStyle(.black)
+                .font(.k(.largeTitle).bold()).foregroundStyle(.black)
                 .frame(width: 84, height: 84)
                 .background(me.vip ? Theme.gold : Theme.accent, in: Circle())
-            Text(me.username).font(.title2.bold())
-            Text(me.email).font(.subheadline).foregroundStyle(.secondary)
+            Text(me.username).font(.k(.title2).bold())
+            Text(me.email).font(.k(.subheadline)).foregroundStyle(.secondary)
             Label(me.vip ? L("ئەندامی VIP") : L("هەژماری ئاسایی"), systemImage: me.vip ? "crown.fill" : "person.fill")
-                .font(.caption.bold()).foregroundStyle(me.vip ? Theme.gold : .secondary)
+                .font(.k(.caption).bold()).foregroundStyle(me.vip ? Theme.gold : .secondary)
         }
         .frame(maxWidth: .infinity).padding(24)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 24))
@@ -46,7 +46,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private var login: some View {
-        Text(register ? L("هەژماری نوێ") : L("بەخێربێیتەوە")).font(.largeTitle.bold())
+        Text(register ? L("هەژماری نوێ") : L("بەخێربێیتەوە")).font(.k(.largeTitle).bold())
         Picker("", selection: $register) {
             Text(L("چوونەژوورەوە")).tag(false)
             Text(L("تۆمارکردن")).tag(true)
@@ -69,7 +69,7 @@ struct AccountView: View {
 
     private func main(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.headline).foregroundStyle(.black)
+            Text(title).font(.k(.headline)).foregroundStyle(.black)
                 .frame(maxWidth: .infinity).padding(15)
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
         }

@@ -23,12 +23,12 @@ struct NewsView: View {
                 ForEach(events) { e in
                     HStack(spacing: 12) {
                         Circle().fill(e.isHighImpact ? Theme.sell : e.impact == "Medium" ? .orange : .gray).frame(width: 9, height: 9)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(e.title).font(.subheadline.bold())
-                            Text(e.date, format: .dateTime.weekday().hour().minute()).font(.caption).foregroundStyle(.secondary)
+                        VStack(alignment: textH, spacing: 3) {
+                            Text(e.title).font(.k(.subheadline).bold())
+                            Text(e.date, format: .dateTime.weekday().hour().minute()).font(.k(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(e.currency).font(.caption.bold())
+                        Text(e.currency).font(.k(.caption).bold())
                     }
                     .opacity(e.date < Date() ? 0.45 : 1)
                     .listRowBackground(Theme.card)

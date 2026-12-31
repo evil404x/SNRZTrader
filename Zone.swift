@@ -23,6 +23,7 @@ final class Zone: Identifiable, ObservableObject {
     var lvl: Double = .nan
     var dead: Bool = false
     var cs: Int = 0
+    var kind: String = ""
     var t0: Int = 0
     var key: Double = .nan
     var brk: Double = .nan
@@ -48,6 +49,7 @@ final class Zone: Identifiable, ObservableObject {
             else { s += " 1 touch" }
             if !respected { s += " (no respect)" }
         }
+        if !kind.isEmpty { s += " " + kind }
         return "\(tf) \(s)"
     }
 }

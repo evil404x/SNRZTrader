@@ -44,7 +44,7 @@ struct IntroView: View {
                                 .background(Circle().fill(Theme.accent.opacity(0.12)).scaleEffect(float ? 1.15 : 0.85).blur(radius: 6))
                                 .rotation3DEffect(.degrees(float ? 12 : -12), axis: (x: 0, y: 1, z: 0))
                                 .offset(y: float ? -10 : 10)
-                            Text(pages[i].1).font(.title.bold())
+                            Text(pages[i].1).font(.k(.title).bold())
                             Text(pages[i].2).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 36)
                         }.tag(i)
                     }
@@ -53,7 +53,7 @@ struct IntroView: View {
                 Button(page == pages.count - 1 ? L("دەست پێ بکە") : L("دواتر")) {
                     if page == pages.count - 1 { done() } else { withAnimation(.spring()) { page += 1 } }
                 }
-                .font(.headline).foregroundStyle(.black)
+                .font(.k(.headline)).foregroundStyle(.black)
                 .frame(maxWidth: .infinity).padding(16)
                 .background(Theme.accent, in: Capsule()).padding(24)
             }

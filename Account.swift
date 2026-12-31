@@ -12,14 +12,15 @@ final class AccountStore: NSObject, ObservableObject, ASWebAuthenticationPresent
     }
     @Published var message = ""
     private var token: String {
-        get { UserDefaults.standard.string(forKey: "authToken") ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: "authToken") }
+        get { Vault.get("token") ?? UserDefaults.standard.string(forKey: "authToken") ?? "" }
+        set { Vault.set("token", newValue); UserDefaults.standard.removeObject(forKey: "authToken") }
     }
     private var web: ASWebAuthenticationSession?
 
     private func call(_ action: String, _ body: [String: String]? = nil) async throws -> Data {
         var r = URLRequest(url: URL(string: "\(apiURL)?a=\(action)")!)
         r.setValue(token, forHTTPHeaderField: "X-Token")
+        r.setValue(Vault.device, forHTTPHeaderField: "X-Device")
         if let body { r.httpMethod = "POST"; r.httpBody = try JSONEncoder().encode(body) }
         let (data, response) = try await URLSession.shared.data(for: r)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0

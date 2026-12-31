@@ -7,29 +7,29 @@ struct ConfirmationView: View {
         let zones = vm.zones.filter { !$0.dead }
         let rsiOK = vm.currentRSI <= 40 || vm.currentRSI >= 60
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: textH, spacing: 12) {
                 VStack(spacing: 6) {
-                    Text(vm.feedSource).font(.caption).foregroundStyle(vm.isDemoMode ? .orange : Theme.accent)
+                    Text(vm.feedSource).font(.k(.caption)).foregroundStyle(vm.isDemoMode ? .orange : Theme.accent)
                     Text(String(format: "%.6g", vm.livePrice)).font(.system(size: 40, weight: .bold, design: .rounded))
                 }
                 .frame(maxWidth: .infinity).modifier(Card())
 
-                Text(L("پشکنینەکان")).font(.headline)
+                Text(L("پشکنینەکان")).font(.k(.headline))
                 HStack(spacing: 12) {
                     tile("RSI (\(vm.selectedTimeframe.displayName))", String(format: "%.1f", vm.currentRSI), rsiOK)
                     tile(L("هەواڵ"), vm.newsSafe ? L("ئارامە") : L("مەترسی"), vm.newsSafe)
                 }
 
-                Text("\(L("زۆنە چالاکەکان")) (\(zones.count))").font(.headline)
+                Text("\(L("زۆنە چالاکەکان")) (\(zones.count))").font(.k(.headline))
                 ForEach(zones) { z in
                     HStack {
                         Capsule().fill(z.dir == 1 ? Theme.accent : .orange).frame(width: 4, height: 38)
-                        VStack(alignment: .leading) {
-                            Text(z.name()).font(.subheadline.bold())
-                            Text("\(z.state.rawValue) · \(z.touches)×").font(.caption2).foregroundStyle(.secondary)
+                        VStack(alignment: textH) {
+                            Text(z.name()).font(.k(.subheadline).bold())
+                            Text("\(z.state.rawValue) · \(z.touches)×").font(.k(.caption2)).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(String(format: "%.6g\n%.6g", z.top, z.bot)).font(.caption.monospacedDigit())
+                        Text(String(format: "%.6g\n%.6g", z.top, z.bot)).font(.k(.caption).monospacedDigit())
                     }
                     .modifier(Card())
                 }
@@ -41,9 +41,9 @@ struct ConfirmationView: View {
 
     private func tile(_ title: String, _ value: String, _ ok: Bool) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: ok ? "checkmark.seal.fill" : "xmark.seal.fill").font(.title2).foregroundStyle(ok ? Theme.accent : Theme.sell)
-            Text(value).font(.headline)
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Image(systemName: ok ? "checkmark.seal.fill" : "xmark.seal.fill").font(.k(.title2)).foregroundStyle(ok ? Theme.accent : Theme.sell)
+            Text(value).font(.k(.headline))
+            Text(title).font(.k(.caption)).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity).modifier(Card())
     }

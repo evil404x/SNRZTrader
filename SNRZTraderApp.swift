@@ -8,6 +8,11 @@ struct SNRZTraderApp: App {
 
     init() {
         UNUserNotificationCenter.current().delegate = Banner.shared
+        if let f = UIFont(name: "PeshangDes5-Bold", size: 17) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: f]
+            UINavigationBar.appearance().largeTitleTextAttributes = [.font: f.withSize(32)]
+            UISegmentedControl.appearance().setTitleTextAttributes([.font: f.withSize(13)], for: .normal)
+        }
         // نیشانەی سێرڤەر، Token نییە
         UserDefaults.standard.set("server-proxy", forKey: "apiKey")
         UserDefaults.standard.set(false, forKey: "demoMode")

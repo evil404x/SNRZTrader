@@ -84,10 +84,10 @@ struct LotView: View {
                 HStack { Text(L("بڕی مەترسی")); Spacer(); Text(String(format: "$%.2f", money)) }
                 HStack {
                     Text(L("قەبارەی مامەڵە")); Spacer()
-                    Text(String(format: "%.2f lot", lots)).font(.title2.bold()).foregroundStyle(Theme.accent)
+                    Text(String(format: "%.2f lot", lots)).font(.k(.title2).bold()).foregroundStyle(Theme.accent)
                 }
                 if perLot > 0 && lots < 0.01 { Text(L("مەترسییەکە بۆ 0.01 lot زۆر کەمە")).foregroundStyle(.orange) }
-                Text(L("قەبارەی کۆنتراکت لای برۆکەرەکەت بپشکنە")).font(.caption).foregroundStyle(.secondary)
+                Text(L("قەبارەی کۆنتراکت لای برۆکەرەکەت بپشکنە")).font(.k(.caption)).foregroundStyle(.secondary)
             }
         }
         .themed()
@@ -107,14 +107,14 @@ struct SessionsView: View {
                     let state = status(s.1, s.2, s.3, now: context.date)
                     HStack {
                         Circle().fill(state.open ? Theme.accent : Color.gray).frame(width: 9, height: 9)
-                        VStack(alignment: .leading) {
-                            Text(L(s.0)).font(.headline)
-                            Text(L(state.open ? L("کراوەیە") : L("داخراوە"))).font(.caption).foregroundStyle(.secondary)
+                        VStack(alignment: textH) {
+                            Text(L(s.0)).font(.k(.headline))
+                            Text(L(state.open ? L("کراوەیە") : L("داخراوە"))).font(.k(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer()
                         VStack(alignment: .trailing) {
-                            Text(L(state.open ? L("دادەخرێت دوای") : L("دەکرێتەوە دوای"))).font(.caption).foregroundStyle(.secondary)
-                            Text(clock(state.left)).font(.body.monospacedDigit())
+                            Text(L(state.open ? L("دادەخرێت دوای") : L("دەکرێتەوە دوای"))).font(.k(.caption)).foregroundStyle(.secondary)
+                            Text(clock(state.left)).font(.k(.body).monospacedDigit())
                         }
                     }
                     .listRowBackground(Theme.card)
@@ -195,14 +195,14 @@ struct HistoryView: View {
                     row(L("ڕێژەی بردنەوە"), closed > 0 ? "\(wins.count * 100 / closed)%" : "—")
                     row("TP / SL", "\(wins.count) / \(losses.count)")
                     row(L("کۆی R"), String(format: "%+.1f", totalR))
-                    Text(L("تەنها ئەو سیگنالانە تۆمار دەکرێن کە ئەپەکە بینیونی")).font(.caption).foregroundStyle(.secondary)
+                    Text(L("تەنها ئەو سیگنالانە تۆمار دەکرێن کە ئەپەکە بینیونی")).font(.k(.caption)).foregroundStyle(.secondary)
                 }
                 ForEach(records) { r in
                     HStack {
-                        VStack(alignment: .leading) {
-                            Text("\(r.buy ? "BUY" : "SELL") · \(r.symbol)").font(.subheadline.bold())
+                        VStack(alignment: textH) {
+                            Text("\(r.buy ? "BUY" : "SELL") · \(r.symbol)").font(.k(.subheadline).bold())
                             Text(Date(timeIntervalSince1970: Double(r.time) / 1000), format: .dateTime.month().day().hour().minute())
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.k(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(r.result == 1 ? "TP ✓" : r.result == -1 ? "SL ✕" : L("چالاک"))
@@ -217,7 +217,7 @@ struct HistoryView: View {
     }
 
     private func row(_ title: String, _ value: String) -> some View {
-        HStack { Text(L(title)); Spacer(); Text(value).font(.title3.bold().monospacedDigit()) }
+        HStack { Text(L(title)); Spacer(); Text(value).font(.k(.title3).bold().monospacedDigit()) }
     }
 }
 
@@ -251,10 +251,10 @@ struct JournalView: View {
             Section {
                 HStack {
                     Text(L("کۆی قازانج و زیان")); Spacer()
-                    Text(String(format: "%+.2f $", total)).font(.title3.bold()).foregroundStyle(total < 0 ? Theme.sell : Theme.accent)
+                    Text(String(format: "%+.2f $", total)).font(.k(.title3).bold()).foregroundStyle(total < 0 ? Theme.sell : Theme.accent)
                 }
             }
-            Section(L("مامەڵەی نوێ")) {
+            Section(header: H(L("مامەڵەی نوێ"))) {
                 Picker(L("جووتە دراو"), selection: $symbol) { ForEach(tradeSymbols, id: \.self) { Text($0) } }
                 Picker("", selection: $buy) { Text("BUY").tag(true); Text("SELL").tag(false) }.pickerStyle(.segmented)
                 field("Lot", $lots)
@@ -272,10 +272,10 @@ struct JournalView: View {
                 if list.isEmpty { Text(L("هیچ مامەڵەیەک نییە")).foregroundStyle(.secondary) }
                 ForEach(list) { t in
                     HStack {
-                        VStack(alignment: .leading) {
-                            Text("\(t.buy ? "BUY" : "SELL") \(String(format: "%.2f", t.lots)) · \(t.symbol)").font(.subheadline.bold())
-                            Text(t.date, format: .dateTime.month().day()).font(.caption).foregroundStyle(.secondary)
-                            if !t.note.isEmpty { Text(t.note).font(.caption) }
+                        VStack(alignment: textH) {
+                            Text("\(t.buy ? "BUY" : "SELL") \(String(format: "%.2f", t.lots)) · \(t.symbol)").font(.k(.subheadline).bold())
+                            Text(t.date, format: .dateTime.month().day()).font(.k(.caption)).foregroundStyle(.secondary)
+                            if !t.note.isEmpty { Text(t.note).font(.k(.caption)) }
                         }
                         Spacer()
                         Text(String(format: "%+.2f $", t.profit)).foregroundStyle(t.profit < 0 ? Theme.sell : Theme.accent)

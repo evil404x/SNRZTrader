@@ -13,6 +13,7 @@ targets:
         includes:
           - "*.swift"
       - path: Assets.xcassets
+      - path: Peshang.ttf
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

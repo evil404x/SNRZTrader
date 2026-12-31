@@ -15,31 +15,31 @@ struct VIPView: View {
                     }
                     Section("\(L("هەموو سیگنالەکان")) (\(vm.signals.count))") {
                         ForEach(vm.signals) { s in
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: textH, spacing: 4) {
                                 Text("\(s.isBuy ? "BUY" : "SELL") · \(s.name)")
-                                    .font(.headline)
+                                    .font(.k(.headline))
                                     .foregroundColor(s.isBuy ? .green : .red)
                                 Text("E \(String(format: "%.2f", s.entry))  SL \(String(format: "%.2f", s.sl))  TP \(String(format: "%.2f", s.tp))")
-                                    .font(.caption.monospaced())
+                                    .font(.k(.caption).monospaced())
                                 Text("R:R \(String(format: "%.1f", s.rr)) · RSI \(String(format: "%.1f", s.rsiAtSignal))")
-                                    .font(.caption2)
+                                    .font(.k(.caption2))
                                     .foregroundColor(.gray)
                             }
                         }
                     }
-                    Section(L("زۆنە چالاکەکان")) {
+                    Section(header: H(L("زۆنە چالاکەکان"))) {
                         ForEach(vm.zones.filter { !$0.dead }) { z in
                             HStack {
-                                Text(z.name()).font(.caption.bold())
+                                Text(z.name()).font(.k(.caption).bold())
                                 Spacer()
                                 Text("\(String(format: "%.2f", z.bot)) – \(String(format: "%.2f", z.top))")
-                                    .font(.caption.monospaced())
+                                    .font(.k(.caption).monospaced())
                             }
                         }
                     }
                 }
                 if let me = account.me {
-                    Section(L("هەژمار")) {
+                    Section(header: H(L("هەژمار"))) {
                         Text("\(me.username) · \(me.email)")
                         if !me.vip { Label(UserDefaults.standard.string(forKey: "vipText") ?? L("VIP چالاک نییە"), systemImage: "lock.fill") }
                         Button(L("نوێکردنەوە")) { Task { await account.refresh() } }

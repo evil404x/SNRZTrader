@@ -13,6 +13,9 @@ final class SNRZEngine {
     var useTrend: Bool = true
     var freshSig: Bool = false
     var trLen: Int = 12
+    var nearTol: Double = 1.0
+    var maxHeight: Double = 3.0
+    var engBody: Double = 0.6
 
     var zones: [Zone] = []
     var trend: Int = 0
@@ -35,6 +38,7 @@ final class SNRZEngine {
         var nb: Double = .nan
         var nT: Int64 = 0
         var hasN: Bool = false
+        var prev: Candle?
     }
 
     /// زۆنەکان: تەنها کاندڵی داخراوی H1 و M30
@@ -103,7 +107,7 @@ final class SNRZEngine {
             if !retest { continue }
             z.cs = 0
             if pos != 0 || (useTrend && trend != z.dir) { continue }
-            let sl = z.worst - Double(z.dir) * 0.3 * atr
+            let sl = (up ? min(z.worst, z.bot) : max(z.worst, z.top)) - Double(z.dir) * 0.2 * atr
             let risk = abs(c.close - sl)
             var tp: Double = .nan
             for k in visibleZones where k.dir == -z.dir {
@@ -164,13 +168,14 @@ final class SNRZEngine {
             }
             if z.state == .pullback {
                 if back { z.dead = true }
-                else if Double(z.dir) * (c - z.ext) > 0 { z.state = .valid }
+                else if Double(z.dir) * (c - z.ext) > 0 { z.state = .valid; combine(z, a: a) }
                 continue
             }
             let total = up ? o - l : h - o
             let beyond = up ? min(z.bot, o) - l : h - max(z.top, o)
             if out && (up ? c < o : c > o) && total > 0 && beyond / total >= brkPct {
-                if z.state == .valid {
+                // سەرەتا ڕیسپێکت، ئینجا شکان
+                if z.state == .valid && z.respected {
                     z.dir = -z.dir
                     z.state = .inverted
                     z.away = false; z.touches = 0; z.bos = false; z.cs = 0
@@ -197,6 +202,8 @@ final class SNRZEngine {
                 let useX = (state.xt - state.xb) <= (state.nt - state.nb)
                 let top = useX ? state.xt : state.nt
                 let bot = useX ? state.xb : state.nb
+                // S/R پێش ئینگلوف
+                for e in zones where e.tf == tf && e.kind == "ENG" && e.state.rawValue < 2 && e.bot <= top && e.top >= bot { e.dead = true }
                 zones.append(Zone(top: top, bot: bot, dir: -state.d,
                                   state: .firstMove, ext: c,
                                   born: t, tf: tf))
@@ -205,5 +212,42 @@ final class SNRZEngine {
                 state.xT = t; state.hasN = false
             }
         }
+
+        // زۆنی ئینگلوف: تەنها کاتێک لەو شوێنە S/R نییە؛ کاندڵە بچووکەکە
+        if let p = state.prev, abs(c - o) >= engBody * a {
+            let bull = c > o && p.close < p.open && c > p.open && o <= p.close + 0.05 * a
+            let bear = c < o && p.close > p.open && c < p.open && o >= p.close - 0.05 * a
+            let s = h - l <= p.high - p.low ? candle : p
+            if (bull || bear) && !zones.contains(where: { !$0.dead && $0.tf == tf && $0.bot <= s.high && $0.top >= s.low }) {
+                let z = Zone(top: s.high, bot: s.low, dir: bull ? 1 : -1, state: .firstMove, ext: c, born: t, tf: tf)
+                z.kind = "ENG"
+                zones.append(z)
+            }
+        }
+        state.prev = candle
+    }
+
+    /// S+R، R+R، S+S: لەگەڵ نزیکترین ئاستی پێشوو
+    private func combine(_ z: Zone, a: Double) {
+        guard z.kind.isEmpty else { return }
+        func gap(_ k: Zone) -> Double { max(0, max(k.bot, z.bot) - min(k.top, z.top)) }
+        let near = zones.filter { k in
+            k !== z && !k.dead && k.tf == z.tf && k.kind.isEmpty && k.state != .inverted
+                && gap(k) <= nearTol * a
+                && max(k.top, z.top) - min(k.bot, z.bot) <= maxHeight * a
+        }
+        guard let k = near.min(by: { gap($0) < gap($1) }) else { return }
+        var top = max(z.top, k.top), bot = min(z.bot, k.bot)
+        if k.dir == z.dir {
+            // دوو ئاستی هاوجۆر: نێوان دوو لووتکە (R+R) یان دوو بنکە (S+S)
+            let x = z.dir == 1 ? z.bot : z.top
+            let y = z.dir == 1 ? k.bot : k.top
+            if abs(x - y) >= 0.1 * a { top = max(x, y); bot = min(x, y) }
+            z.kind = z.dir == 1 ? "S+S" : "R+R"
+        } else {
+            z.kind = "S+R"
+        }
+        z.top = top; z.bot = bot
+        k.dead = true
     }
 }

@@ -34,13 +34,13 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section(L("بازاڕ")) {
+                Section(header: H(L("بازاڕ"))) {
                     Picker(L("جووتە دراو"), selection: $symbol) {
                         ForEach(symbols.contains(symbol) ? symbols : symbols + [symbol], id: \.self) { Text($0) }
                     }
                 }
 
-                Section(L("فلتەرەکانی سیگنال")) {
+                Section(header: H(L("فلتەرەکانی سیگنال"))) {
                     Toggle(L("سیگنال لەسەر VS/VRی پشتڕاستکراو"), isOn: $freshSig)
                     Toggle(L("ئاراستەی H1"), isOn: $useTrend)
                     Toggle(L("هەواڵی گرنگ"), isOn: $requireNews)
@@ -48,14 +48,14 @@ struct SettingsView: View {
                         .onChange(of: newsAlert) { _ in vm.scheduleNewsAlerts() }
                 }
 
-                Section(L("دۆخ")) {
+                Section(header: H(L("دۆخ"))) {
                     HStack { Text(L("سەرچاوە")); Spacer(); Text(vm.feedSource).foregroundColor(.gray) }
-                    Text(vm.statusMessage).font(.caption).foregroundColor(.gray)
+                    Text(vm.statusMessage).font(.k(.caption)).foregroundColor(.gray)
                     Button(L("نوێکردنەوەی داتا")) { vm.reload() }
                 }
 
                 Section {
-                    Text("Powered by sardarr").font(.headline).foregroundStyle(Theme.accent)
+                    Text("Powered by sardarr").font(.k(.headline)).foregroundStyle(Theme.accent)
                 }
 
             }
