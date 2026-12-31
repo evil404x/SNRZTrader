@@ -15,7 +15,7 @@ struct TradingViewChartView: View {
                 signalBanner
             }
             TradingViewWidgetView(vm: vm, symbol: symbol, resetToken: resetToken)
-                .overlay(alignment: .bottomLeading) { fullScreenButton }
+                .overlay(alignment: .topTrailing) { fullScreenButton.padding(.top, 8).padding(.trailing, 72) }
         }
         .background(Color.black)
         .toolbar(isFullScreen ? .hidden : .visible, for: .tabBar)

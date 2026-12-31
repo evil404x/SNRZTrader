@@ -668,6 +668,12 @@ final class TradingViewModel: ObservableObject {
         let r5 = Indicators.rsi(candles: m5, period: 14)
         var swH = Double.nan, swL = Double.nan
         var found: [Signal] = []
+        switch UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD" {
+        case "EUR/USD", "GBP/USD": engine.pipSize = 0.0001
+        case "USD/JPY", "XAG/USD": engine.pipSize = 0.01
+        case "BTC/USD": engine.pipSize = 1
+        default: engine.pipSize = 0.1 // XAU: 100 پیپ = 10$
+        }
 
         // zones are fed in time order, only after their candle has closed
         func advance(to t: Int64) {

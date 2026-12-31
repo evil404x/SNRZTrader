@@ -70,12 +70,13 @@ struct TradingViewWidgetView: UIViewRepresentable {
     <!DOCTYPE html><html><head>
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
     <style>
-    html,body,#c{margin:0;height:100%;width:100%;background:#000;overflow:hidden;touch-action:none}
+    html,body,#c{margin:0;height:100%;width:100%;background:#dbdbdb;overflow:hidden;touch-action:none}
+    #c{height:calc(100% - 56px)}
     #z{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
-    #z div{position:absolute;left:0;right:64px;font:9px -apple-system;text-align:right}
-    #m{position:absolute;top:40%;width:100%;text-align:center;color:#888;font:13px -apple-system}
+    #z div{position:absolute;left:0;right:64px;font:10px -apple-system;color:#55585f;text-align:right;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;box-sizing:border-box}
+    #m{position:absolute;top:40%;width:100%;text-align:center;color:#555;font:13px -apple-system}
     </style></head><body>
-    <div id="c"></div><div id="z"></div><div id="cd" style="position:absolute;right:0;z-index:4;color:#fff;text-align:center;font:11px ui-monospace;padding:2px 0;pointer-events:none;display:none"></div><div id="lg" style="position:absolute;top:68px;left:8px;z-index:2;color:#aab;font:10px ui-monospace;pointer-events:none"></div><div id="m">\(L("چارت بار دەبێت..."))</div>
+    <div id="c"></div><div id="z"></div><div id="cd" style="position:absolute;right:0;z-index:4;color:#fff;text-align:center;font:11px ui-monospace;padding:2px 0;pointer-events:none;display:none"></div><div id="lg" style="position:absolute;top:30px;left:10px;z-index:2;color:#555;font:10px ui-monospace;pointer-events:none"></div><div id="m">\(L("چارت بار دەبێت..."))</div>
     <script>
     const G={60:'M1',300:'M5',600:'M5',900:'M15',1200:'M5',1800:'M30',3600:'H1',14400:'H4',86400:'D',604800:'W'}, hist={}, off=-new Date().getTimezoneOffset()*60; let step=0;
     let chart, s, data, key, lines=[], zones=[], times=[], bars=[], e20, e50, hover=null, ema=localStorage.getItem('ema')==='1';
@@ -93,10 +94,11 @@ struct TradingViewWidgetView: UIViewRepresentable {
     }
     function init(){
       chart=LightweightCharts.createChart(c,{autoSize:true,
-        layout:{background:{color:'#000'},textColor:'#8b93a7',attributionLogo:false},
-        grid:{vertLines:{color:'#141414'},horzLines:{color:'#141414'}},
+        layout:{background:{color:'#dbdbdb'},textColor:'#8a8a8a',attributionLogo:false},
+        grid:{vertLines:{color:'#ffffff80',style:1},horzLines:{color:'#ffffff80',style:1}},
         crosshair:{mode:0},
-        timeScale:{timeVisible:true,secondsVisible:false,rightOffset:6},
+        rightPriceScale:{borderVisible:false},
+        timeScale:{timeVisible:true,secondsVisible:false,rightOffset:6,borderVisible:false},
         handleScroll:{vertTouchDrag:true}});
       s=chart.addCandlestickSeries({upColor:'#2ee6a8',downColor:'#ff5d73',wickUpColor:'#2ee6a8',wickDownColor:'#ff5d73',borderVisible:false});
       // دوای دەستلێدان، نرخ ئازاد دەجوڵێت و لە شوێنی خۆی دەمێنێتەوە
@@ -141,11 +143,11 @@ struct TradingViewWidgetView: UIViewRepresentable {
       s.setMarkers(marks.sort((a,b)=>a.time-b.time));
       lines.forEach(l=>s.removePriceLine(l)); lines=[];
       const g=data.signals[0];
-      if(g)[['ENTRY',g.entry,'#ddd'],['SL',g.sl,'#ef5350'],['TP',g.tp,'#26a69a']].forEach(a=>lines.push(s.createPriceLine({title:a[0],price:a[1],color:a[2],lineStyle:2,lineWidth:1})));
+      if(g)[['ENTRY',g.entry,'#434651'],['SL',g.sl,'#ef5350'],['TP +100',g.tp,'#26a69a']].forEach(a=>lines.push(s.createPriceLine({title:a[0],price:a[1],color:a[2],lineStyle:2,lineWidth:1})));
       z.innerHTML='';
       zones=data.zones.map(o=>{
         const e=document.createElement('div'), col=o.buy?theme.zb:theme.zs;
-        e.style.background=col+'2b'; e.style.color=col; e.style.borderLeft='2px solid '+col; e.textContent=o.name;
+        e.style.background=col+'40'; e.textContent=o.name+'  '+fmt(o.buy?o.top:o.bot);
         z.appendChild(e); return [e,o];
       });
     }
@@ -162,7 +164,7 @@ struct TradingViewWidgetView: UIViewRepresentable {
       cd.style.display=show?'block':'none';
       const o=hover||last; lg.textContent=o&&times.length?'O '+fmt(o.open)+'  H '+fmt(o.high)+'  L '+fmt(o.low)+'  C '+fmt(o.close):'';
       if(show){cd.style.top=(y+10)+'px';cd.style.width=chart.priceScale('right').width()+'px';cd.style.background=last.close>=last.open?'#1c9c72':'#c9465a';const p=n=>String(n).padStart(2,'0');cd.textContent=(left>=3600?Math.floor(left/3600)+':':'')+p(Math.floor(left%3600/60))+':'+p(left%60);}
-      z.style.bottom=chart.timeScale().height()+'px';
+      z.style.bottom=(chart.timeScale().height()+56)+'px';
       DRender();
       requestAnimationFrame(frame);
     }

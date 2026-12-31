@@ -9,7 +9,9 @@ final class SNRZEngine {
     var dupTol: Double = 0.3
     var maxTouch: Int = 2
     var slMult: Double = 0.25
-    var rr: Double = 2.0
+    /// تارگێت هەمیشە ١٠٠ پیپە
+    var tpPips: Double = 100
+    var pipSize: Double = 0.1
     var useTrend: Bool = true
     var freshSig: Bool = false
     var trLen: Int = 12
@@ -116,16 +118,12 @@ final class SNRZEngine {
             if openSignals.contains(where: { $0.direction == z.dir && abs($0.entry - c.close) < atr }) { continue }
             let sl = (up ? min(z.worst, z.bot) : max(z.worst, z.top)) - Double(z.dir) * 0.2 * atr
             let risk = abs(c.close - sl)
-            var tp: Double = .nan
+            let tp = c.close + Double(z.dir) * tpPips * pipSize
             var near = false
             for k in visibleZones where k.dir == -z.dir {
-                let edge = up ? k.bot : k.top
-                let d = Double(z.dir) * (edge - c.close)
-                if d <= 0 { continue }
-                if d < risk { near = true; continue }
-                if tp.isNaN || d < abs(tp - c.close) { tp = edge }
+                let d = Double(z.dir) * ((up ? k.bot : k.top) - c.close)
+                if d > 0 && d < risk { near = true }
             }
-            if tp.isNaN { tp = c.close + Double(z.dir) * rr * risk }
             z.note = ""
             let signal = Signal(direction: z.dir, entry: c.close, sl: sl, tp: tp,
                                 name: z.name() + " + M5 " + how + (near ? " ⚠️ زۆنی نزیک" : ""),
