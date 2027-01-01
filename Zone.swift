@@ -1,3 +1,4 @@
+
 import Foundation
 
 enum ZoneState: Int, Codable {
@@ -31,6 +32,10 @@ final class Zone: Identifiable, ObservableObject {
     var brk: Double = .nan
     var worst: Double = .nan
 
+    /// Beginning and size of the first impulse.
+    var moveStart: Double = .nan
+    var firstMoveSize: Double = 0
+
     init(top: Double, bot: Double, dir: Int, state: ZoneState,
          ext: Double, born: Int64, tf: String) {
         self.top = top
@@ -45,15 +50,31 @@ final class Zone: Identifiable, ObservableObject {
 
     func name() -> String {
         var s = dir == 1 ? "VS" : "VR"
+
         if state == .inverted {
             s = dir == 1 ? "IVR" : "IVS"
-            if bos { s += " PO2" }
-            else if touches == 0 { s += " waiting pullback" }
-            else { s += " 1 touch" }
-            if !respected { s += " (no respect)" }
+
+            if bos {
+                s += " PO2"
+            } else if touches == 0 {
+                s += " waiting pullback"
+            } else {
+                s += " 1 touch"
+            }
+
+            if !respected {
+                s += " (no respect)"
+            }
         }
-        if !kind.isEmpty { s += " " + kind }
-        if !note.isEmpty { s += " ✕ " + note }
+
+        if !kind.isEmpty {
+            s += " " + kind
+        }
+
+        if !note.isEmpty {
+            s += " ✕ " + note
+        }
+
         return "\(tf) \(s)"
     }
 }
