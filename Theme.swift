@@ -1,8 +1,8 @@
 import SwiftUI
 
 enum Theme {
-    static let bg = Color(red: 0.035, green: 0.04, blue: 0.06)
-    static let card = Color(red: 0.08, green: 0.09, blue: 0.13)
+    static let bg = Color(red: 0.043, green: 0.055, blue: 0.09)
+    static let card = Color(red: 0.09, green: 0.11, blue: 0.17)
     static let accent = Color(red: 0.18, green: 0.90, blue: 0.66)
     static let sell = Color(red: 1.0, green: 0.36, blue: 0.45)
     static let gold = Color(red: 0.96, green: 0.78, blue: 0.36)

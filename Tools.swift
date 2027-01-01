@@ -190,23 +190,35 @@ enum HistoryStore {
 struct HistoryView: View {
     @AppStorage("isVIP") private var isVIP = false
     @State private var records: [TradeRecord] = []
+    @State private var days = 0
 
     var body: some View {
         List {
             if !isVIP {
                 Text(L("🔒 سیگنالەکان تەنها بۆ VIP ـن"))
             } else {
-                let wins = records.filter { $0.result == 1 }
-                let losses = records.filter { $0.result == -1 }
+                let since = days == 0 ? 0 : Int64((Date().timeIntervalSince1970 - Double(days) * 86400) * 1000)
+                let shown = records.filter { $0.time >= since }
+                let wins = shown.filter { $0.result == 1 }
+                let losses = shown.filter { $0.result == -1 }
+                let net = (wins + losses).reduce(0.0) { sum, r in
+                    sum + Double(r.result) * abs((r.result == 1 ? r.tp : r.sl) - r.entry) / pipSize(r.symbol)
+                }
+                Picker("", selection: $days) {
+                    Text(L("هەفتە")).tag(7)
+                    Text(L("مانگ")).tag(30)
+                    Text(L("هەموو")).tag(0)
+                }.pickerStyle(.segmented)
                 let closed = wins.count + losses.count
                 let totalR = wins.reduce(0.0) { $0 + abs($1.tp - $1.entry) / max(abs($1.entry - $1.sl), 1e-9) } - Double(losses.count)
                 Section {
                     row(L("ڕێژەی بردنەوە"), closed > 0 ? "\(wins.count * 100 / closed)%" : "—")
                     row("TP / SL", "\(wins.count) / \(losses.count)")
+                    row(L("کۆی پیپ"), String(format: "%+.0f", net))
                     row(L("کۆی R"), String(format: "%+.1f", totalR))
                     Text(L("تەنها ئەو سیگنالانە تۆمار دەکرێن کە ئەپەکە بینیونی")).font(.k(.caption)).foregroundStyle(.secondary)
                 }
-                ForEach(records) { r in
+                ForEach(shown) { r in
                     HStack {
                         VStack(alignment: textH) {
                             Text("\(r.buy ? "BUY" : "SELL") · \(r.symbol)").font(.k(.subheadline).bold())

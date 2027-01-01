@@ -60,10 +60,10 @@ struct ContentView: View {
                             Image(systemName: tabs[i].0).font(.system(size: 18, weight: .medium))
                             Text(tabs[i].1).font(.custom("PeshangDes5-Bold", size: 10))
                         }
-                        .foregroundStyle(tab == i ? Theme.accent : .gray)
+                        .foregroundStyle(tab == i ? Theme.gold : .gray)
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                         .background {
-                            if tab == i { Capsule().fill(Theme.accent.opacity(0.14)).matchedGeometryEffect(id: "p", in: pill) }
+                            if tab == i { Capsule().fill(Theme.gold.opacity(0.14)).matchedGeometryEffect(id: "p", in: pill) }
                         }
                     }
                 }

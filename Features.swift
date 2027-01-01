@@ -19,6 +19,25 @@ private func closed100() -> [TradeRecord] {
     HistoryStore.load().filter { $0.result != 0 && abs(abs($0.tp - $0.entry) / pipSize($0.symbol) - 100) < 1 }
 }
 
+// MARK: - Break-even
+enum BreakEven {
+    /// کاتێک سیگنالی چالاک +50 پیپ دەچێت، تەنها یەک جار ئاگادار دەکاتەوە
+    static func check(price: Double, signals: [Signal], outcome: (Signal) -> Int) {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: "isVIP"), let s = signals.first else { return }
+        let symbol = d.string(forKey: "symbol") ?? "XAU/USD"
+        let key = "\(symbol)-\(s.time)"
+        let pips = Double(s.direction) * (price - s.entry) / pipSize(symbol)
+        guard pips >= 50, pips < 100, d.string(forKey: "beSent") != key, outcome(s) == 0 else { return }
+        d.set(key, forKey: "beSent")
+        let c = UNMutableNotificationContent()
+        c.title = "\(symbol) +50 pips"
+        c.body = "SL ببە سەر Entry: " + String(format: "%.6g", s.entry)
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "be-" + key, content: c, trigger: nil))
+    }
+}
+
 // MARK: - قفڵی دیسپلین
 enum Discipline {
     static var locked: Bool {

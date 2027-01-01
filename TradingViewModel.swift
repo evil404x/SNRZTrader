@@ -461,6 +461,7 @@ final class TradingViewModel: ObservableObject {
     private func handleRealTick(price: Double, timestampMs: Int64) {
         let nowMs = timestampMs > 0 ? timestampMs : Int64(Date().timeIntervalSince1970 * 1000)
         applyTick(price: price, timestampMs: nowMs, source: .websocket)
+        if !isDemoMode { BreakEven.check(price: price, signals: signals) { outcome($0) } }
     }
 
     private func startTimers() {
@@ -713,6 +714,8 @@ final class TradingViewModel: ObservableObject {
                                 dataStart: m5Candles.first?.time ?? .max) { outcome($0) }
         }
         updateNewsSafety()
+        if !isDemoMode, let price = m5Candles.last?.close { BreakEven.check(price: price, signals: signals) { outcome($0) } }
+        if !isDemoMode { Telegram.sync(signals) { outcome($0) } }
         if newsSafe { notifyIfNew(signals.first) }
         if !isDemoMode, !Discipline.locked, UserDefaults.standard.bool(forKey: "isVIP"), let price = m5Candles.last?.close {
             Proximity.check(price: price, zones: zones, symbol: UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD")

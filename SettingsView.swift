@@ -14,6 +14,7 @@ struct SettingsView: View {
 
     @AppStorage("newsAlert") var newsAlert = true
     @AppStorage("lang") var lang = "ku"
+    @AppStorage("tgKey") var tgKey = ""
 
     @State private var keyDraft = ""
     @State private var applied: String?
@@ -48,6 +49,10 @@ struct SettingsView: View {
                     Toggle(L("هەواڵی گرنگ"), isOn: $requireNews)
                     Toggle(L("ئاگادارکردنەوە پێش هەواڵ"), isOn: $newsAlert)
                         .onChange(of: newsAlert) { _ in vm.scheduleNewsAlerts() }
+                }
+
+                Section(header: H("Telegram")) {
+                    SecureField("TG_KEY", text: $tgKey)
                 }
 
                 Section(header: H(L("دۆخ"))) {
