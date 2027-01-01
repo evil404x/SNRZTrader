@@ -19,6 +19,14 @@ final class AccountStore: NSObject, ObservableObject, ASWebAuthenticationPresent
     }
     @Published var message = ""
     @Published var info: ProfileInfo?
+    @Published var vipLink: URL?
+
+    func loadVIPLink() async {
+        do {
+            let d = try await call("viplink")
+            vipLink = try JSONDecoder().decode([String: String].self, from: d)["url"].flatMap(URL.init(string:))
+        } catch { message = error.localizedDescription }
+    }
 
     func loadInfo() async {
         if let d = try? await call("profile") { info = try? JSONDecoder().decode(ProfileInfo.self, from: d) }
@@ -85,7 +93,7 @@ final class AccountStore: NSObject, ObservableObject, ASWebAuthenticationPresent
         } catch { message = error.localizedDescription }
     }
 
-    func logout() { token = ""; me = nil; info = nil; message = "" }
+    func logout() { token = ""; me = nil; info = nil; message = ""; vipLink = nil }
 
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         MainActor.assumeIsolated {

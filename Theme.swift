@@ -36,26 +36,32 @@ struct IntroView: View {
             VStack {
                 TabView(selection: $page) {
                     ForEach(pages.indices, id: \.self) { i in
-                        VStack(spacing: 22) {
-                            Image(systemName: pages[i].0)
-                                .font(.system(size: 68, weight: .light))
-                                .foregroundStyle(LinearGradient(colors: [Theme.accent, .cyan], startPoint: .top, endPoint: .bottom))
-                                .frame(width: 160, height: 160)
-                                .background(Circle().fill(Theme.accent.opacity(0.12)).scaleEffect(float ? 1.15 : 0.85).blur(radius: 6))
-                                .rotation3DEffect(.degrees(float ? 12 : -12), axis: (x: 0, y: 1, z: 0))
-                                .offset(y: float ? -10 : 10)
-                            Text(pages[i].1).font(.k(.title).bold())
-                            Text(pages[i].2).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 36)
+                        ScrollView {
+                            VStack(spacing: 20) {
+                                Image(systemName: pages[i].0)
+                                    .font(.system(size: 56, weight: .semibold))
+                                    .foregroundStyle(.black)
+                                    .frame(width: 128, height: 128)
+                                    .background(LinearGradient(colors: [Theme.gold, Theme.gold.opacity(0.6)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 36))
+                                    .shadow(color: Theme.gold.opacity(0.35), radius: 24)
+                                    .offset(y: float ? -6 : 6)
+                                Text(pages[i].1).font(.k(.largeTitle))
+                                Text(pages[i].2).font(.k(.body)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                                if i == pages.count - 1 { VIPFeatures(unlocked: false) }
+                            }
+                            .padding(.horizontal, 24).padding(.top, 48).padding(.bottom, 56)
                         }.tag(i)
                     }
                 }
                 .tabViewStyle(.page)
-                Button(page == pages.count - 1 ? L("دەست پێ بکە") : L("دواتر")) {
-                    if page == pages.count - 1 { done() } else { withAnimation(.spring()) { page += 1 } }
+                BigButton(title: page == pages.count - 1 ? L("دەست پێ بکە") : L("دواتر")) {
+                    if page >= pages.count - 1 { done() } else { withAnimation(.spring()) { page += 1 } }
                 }
-                .font(.k(.headline)).foregroundStyle(.black)
-                .frame(maxWidth: .infinity).padding(16)
-                .background(Theme.accent, in: Capsule()).padding(24)
+                .padding(.horizontal, 24).padding(.top, 8)
+                Button { done() } label: {
+                    Text(L("تێپەڕاندن")).font(.k(.subheadline)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
             }
         }
         .onAppear { withAnimation(.easeInOut(duration: 1.8).repeatForever()) { float = true } }

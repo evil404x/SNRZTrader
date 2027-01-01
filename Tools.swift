@@ -9,13 +9,13 @@ struct ToolsView: View {
                 link("clock", L("کاتەکانی بازاڕ")) { SessionsView() }
                 link("chart.bar", L("مێژوو و ئامار")) { HistoryView() }
                 link("book", L("دەفتەری مامەڵە")) { JournalView() }
-                link("checklist", "کارنامەی زۆن") { StatsView(byTime: false) }
-                link("calendar", "نەخشەی کاتژمێر") { StatsView(byTime: true) }
-                link("exclamationmark.bubble", "دەفتەری هەڵە") { MistakeView() }
-                link("play.rectangle", "ڕاهێنانی Replay") { ReplayView() }
-                link("film", "فیلمی سیگنال") { MovieListView() }
-                link("shield.lefthalf.filled", "ژمێرەری مەترسی") { RiskView() }
-                link("mic", "دەنگی کوردی") { VoiceView() }
+                link("checklist", "کارنامەی زۆن") { VIPGate { StatsView(byTime: false) } }
+                link("calendar", "نەخشەی کاتژمێر") { VIPGate { StatsView(byTime: true) } }
+                link("exclamationmark.bubble", "دەفتەری هەڵە") { VIPGate { MistakeView() } }
+                link("play.rectangle", "ڕاهێنانی Replay") { VIPGate { ReplayView() } }
+                link("film", "فیلمی سیگنال") { VIPGate { MovieListView() } }
+                link("shield.lefthalf.filled", "ژمێرەری مەترسی") { VIPGate { RiskView() } }
+                link("mic", "دەنگی کوردی") { VIPGate { VoiceView() } }
                 Toggle("قفڵی دیسپلین (دوای ٢ SL)", isOn: $discipline).listRowBackground(Theme.card)
             }
             .themed()

@@ -84,7 +84,7 @@ struct TradingViewChartView: View {
                         .font(.k(.caption).monospaced())
                         .foregroundColor(.white)
                 } else {
-                    Text(UserDefaults.standard.bool(forKey: "isVIP") ? L("هێشتا هیچ سیگنالێک نییە") : L("🔒 سیگنال تەنها بۆ VIP"))
+                    Text(L("هێشتا هیچ سیگنالێک نییە"))
                         .font(.k(.caption))
                         .foregroundColor(.gray)
                 }

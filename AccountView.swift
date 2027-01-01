@@ -11,7 +11,7 @@ struct AccountView: View {
 
     var body: some View {
         Group {
-            if let me = account.me { ProfileForm(account: account, me: me) }
+            if let me = account.me { NavigationView { ProfileForm(account: account, me: me).navigationBarTitleDisplayMode(.inline) }.navigationViewStyle(.stack) }
             else {
                 ScrollView {
                     VStack(spacing: 16) {
@@ -44,15 +44,11 @@ struct AccountView: View {
                     register ? ["email": email, "username": user, "password": pass] : ["login": email, "password": pass])
             }
         }
-        Button(L("بەردەوامبە بە Google")) { account.google() }.tint(Theme.accent)
+        BigButton(title: L("بەردەوامبە بە Google"), color: .white) { account.google() }
     }
 
     private func main(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.k(.headline)).foregroundStyle(.black)
-                .frame(maxWidth: .infinity).padding(15)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
-        }
+        BigButton(title: title, color: Theme.accent, action: action)
     }
 }
 
@@ -68,42 +64,36 @@ struct ProfileForm: View {
     var body: some View {
         Form {
             Section {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     Button { picking = true } label: { avatar }.buttonStyle(.plain)
                     Text(me.username).font(.k(.title2))
                     Text(me.email).font(.k(.subheadline)).foregroundStyle(.secondary)
                     Label(me.vip ? L("ئەندامی VIP") : L("هەژماری ئاسایی"), systemImage: me.vip ? "crown.fill" : "person.fill")
                         .font(.k(.caption)).foregroundStyle(me.vip ? Theme.gold : .secondary)
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .background(Theme.card, in: Capsule())
                 }
                 .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
-            Section {
-                row("person.fill", L("گۆڕینی ناو"), .rename)
-                if account.info?.google == false { row("envelope.fill", L("گۆڕینی ئیمێل"), .email) }
-                row("lock.fill", L("گۆڕینی پاسوۆرد"), .password)
+            if me.vip {
+                Section { VIPChannelCard(account: account).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
             }
-            Section(header: H(L("کۆدی VIP"))) {
-                TextField(L("کۆدی VIP"), text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                Button(L("چالاککردنی کۆد")) { Task { await account.redeem(code); code = "" } }
-            }
-            Section(header: H(L("مۆبایلەکانی چوونەژوورەوە"))) {
-                ForEach(account.info?.logins ?? [], id: \.self) { l in
-                    HStack {
-                        Image(systemName: "iphone").foregroundStyle(l.me ? Theme.accent : .secondary)
-                        VStack(alignment: textH) {
-                            Text(l.model)
-                            Text("\(l.ip)  \(String(l.seen.prefix(16))) UTC").font(.caption2).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if l.me { Text(L("ئەم مۆبایلە")).font(.k(.caption)).foregroundStyle(Theme.accent) }
-                    }
+            if !me.vip {
+                Section(header: H(L("کۆدی VIP"))) {
+                    TextField(L("کۆدی VIP"), text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    BigButton(title: L("چالاککردنی کۆد")) { Task { await account.redeem(code); code = "" } }
                 }
-                H(L("مۆبایلێک ناناسیت؟ پاسوۆردەکەت بگۆڕە."))
+            }
+            Section {
+                NavigationLink { settings } label: { Label(L("ڕێکخستنی هەژمار"), systemImage: "gearshape.fill") }
+                NavigationLink { devices } label: { Label(L("مۆبایلەکانی چوونەژوورەوە"), systemImage: "iphone") }
             }
             if !account.message.isEmpty { H(account.message) }
             Section {
-                Button(L("چوونەدەرەوە")) { account.logout() }
-                Button(L("سڕینەوەی هەژمار"), role: .destructive) { sheet = .delete }
+                Button { account.logout() } label: {
+                    Label(L("چوونەدەرەوە"), systemImage: "rectangle.portrait.and.arrow.right")
+                        .frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
             }
         }
         .themed()
@@ -111,7 +101,39 @@ struct ProfileForm: View {
         .refreshable { await account.refresh(); await account.loadInfo() }
         .photosPicker(isPresented: $picking, selection: $photo, matching: .images)
         .onChange(of: photo) { item in Task { await upload(item) } }
+    }
+
+    private var settings: some View {
+        Form {
+            Section {
+                row("person.fill", L("گۆڕینی ناو"), .rename)
+                if account.info?.google == false { row("envelope.fill", L("گۆڕینی ئیمێل"), .email) }
+                row("lock.fill", L("گۆڕینی پاسوۆرد"), .password)
+            }
+            Section {
+                Button(L("سڕینەوەی هەژمار"), role: .destructive) { sheet = .delete }
+            }
+        }
+        .themed()
         .sheet(item: $sheet) { EditSheet(account: account, edit: $0) }
+    }
+
+    private var devices: some View {
+        Form {
+            ForEach(account.info?.logins ?? [], id: \.self) { l in
+                HStack {
+                    Image(systemName: "iphone").foregroundStyle(l.me ? Theme.accent : .secondary)
+                    VStack(alignment: textH) {
+                        Text(l.model)
+                        Text("\(l.ip)  \(String(l.seen.prefix(16))) UTC").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if l.me { Text(L("ئەم مۆبایلە")).font(.k(.caption)).foregroundStyle(Theme.accent) }
+                }
+            }
+            H(L("مۆبایلێک ناناسیت؟ پاسوۆردەکەت بگۆڕە."))
+        }
+        .themed()
     }
 
     private var avatar: some View {
@@ -128,6 +150,7 @@ struct ProfileForm: View {
     private func row(_ icon: String, _ title: String, _ edit: Edit) -> some View {
         Button { account.message = ""; sheet = edit } label: {
             HStack { Image(systemName: icon).frame(width: 26); Text(title).foregroundStyle(.white); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
+                .contentShape(Rectangle())
         }
     }
 

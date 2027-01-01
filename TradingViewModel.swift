@@ -32,7 +32,18 @@ final class TradingViewModel: ObservableObject {
     private var newsEvents: [NewsEvent] = []
     private var lastNewsAt = Date.distantPast
 
-    var visibleSignals: [Signal] { UserDefaults.standard.bool(forKey: "isVIP") && !Discipline.locked ? signals : [] }
+    /// VIP هەموویان دەبینێت؛ ئاسایی تەنها ٢ سیگنالی یەکەمی هەر ڕۆژێک
+    var visibleSignals: [Signal] {
+        if Discipline.locked { return [] }
+        if UserDefaults.standard.bool(forKey: "isVIP") { return signals }
+        var count: [Date: Int] = [:]
+        let free = signals.sorted { $0.time < $1.time }.filter { s in
+            let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: Double(s.time) / 1000))
+            count[day, default: 0] += 1
+            return count[day, default: 0] <= 2
+        }
+        return free.reversed()
+    }
 
     private func updateNewsSafety() {
         let symbol = UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD"
@@ -124,7 +135,7 @@ final class TradingViewModel: ObservableObject {
     }
 
     private func notifyIfNew(_ sig: Signal?) {
-        guard let s = sig, !isDemoMode, !Discipline.locked, UserDefaults.standard.bool(forKey: "isVIP") else { return }
+        guard let s = sig, !isDemoMode, !Discipline.locked else { return }
         let last = Int64(UserDefaults.standard.integer(forKey: "lastNotified"))
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         guard s.time > last, now - s.time < 900_000 else { return }
@@ -716,7 +727,7 @@ final class TradingViewModel: ObservableObject {
         updateNewsSafety()
         if !isDemoMode, let price = m5Candles.last?.close { BreakEven.check(price: price, signals: signals) { outcome($0) } }
         if !isDemoMode { Telegram.sync(signals) { outcome($0) } }
-        if newsSafe { notifyIfNew(signals.first) }
+        if newsSafe { notifyIfNew(visibleSignals.first) }
         if !isDemoMode, !Discipline.locked, UserDefaults.standard.bool(forKey: "isVIP"), let price = m5Candles.last?.close {
             Proximity.check(price: price, zones: zones, symbol: UserDefaults.standard.string(forKey: "symbol") ?? "XAU/USD")
         }

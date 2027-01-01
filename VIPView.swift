@@ -9,6 +9,11 @@ struct VIPView: View {
         NavigationView {
             List {
                 if account.me?.vip == true {
+                    VIPChannelCard(account: account).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                }
+                VIPFeatures(unlocked: account.me?.vip == true)
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                if account.me?.vip == true {
                     if vm.isDemoMode {
                         Text(L("DEMO — داتای هەڕەمەکی، ترەیدی پێ مەکە"))
                             .foregroundColor(.orange)
